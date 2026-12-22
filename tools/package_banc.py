@@ -16,9 +16,9 @@ def build(plan_path, done_path=None):
     files = re.findall(r"'((?:data|src)/[\w/]+\.js)'", load[load.index('const FILES'):load.index('];')])
     engine = '\n'.join(read(f) for f in files if os.path.exists(os.path.join(ROOT, f)))
     version = re.search(r"GAME_VERSION = '([^']+)'", engine).group(1)
-    match = read('tests/match.js')
+    match = read('tests/lab29.js') + '\n' + read('tests/match.js')
     worker = ('self.window = self;\n' + engine +
-              '\n;AI.LAB = true;\nconst E = { AI, Game, Turn, Units, Cities, Magic, Heroes, U, World, Move, DATA: self.DATA, GAME_VERSION, Book: typeof Book !== \'undefined\' ? Book : null };\n' + match +
+              '\n;AI.LAB = true;\nconst E = { AI, Game, Turn, Units, Cities, Magic, Heroes, U, World, Move, Players, DATA: self.DATA, GAME_VERSION, Book: typeof Book !== \'undefined\' ? Book : null };\n' + match +
               # la sonde : un calcul fixe chronométré avant chaque partie, pour distinguer un moteur plus lent d'un processeur bridé
               '\nfunction cpuProbe() { const t = performance.now(); let x = 1; for (let i = 0; i < 4e6; i++) x = (x * 48271) % 2147483647; return Math.round((performance.now() - t) * 10) / 10 + (x < 0 ? 1 : 0); }\n'
               '\nonmessage = async ev => { const job = ev.data; job.onTurn = t => postMessage({ progress: t });\n'

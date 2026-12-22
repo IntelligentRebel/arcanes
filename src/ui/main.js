@@ -19,12 +19,12 @@ const App = {
     Game.hooks.choose = (game, pid, q) => App.answer(q);
     Game.hooks.fx = ev => App.onFx(ev);
     Game.hooks.step = (game, pid, units, plane, fx, fy, nx, ny) => App.recordStep(game, pid, units, plane, fx, fy, nx, ny);
-    Game.hooks.demonSlain = () => setTimeout(() => App.demonPrompt(), 450);
-    Game.hooks.finale = () => setTimeout(() => App.finalePrompts(), 450);
+    Game.hooks.demonSlain = () => setTimeout(() => { if (!UI.busy) App.demonPrompt(); }, 450);   // (au tour des rivaux : turnPrompts s'en charge ensuite)
+    Game.hooks.finale = () => setTimeout(() => { if (!UI.busy) App.finalePrompts(); }, 450);
     UI.abilityHover();
     // une erreur d'affichage ne doit pas arrêter la boucle : sans elle, plus rien ne se redessine et le jeu paraît figé
     const loop = () => {
-      try { if (App.game && !App.preparing) { MapView.draw(); if (App.spellFx && App.spellFx.length) App.flushSpellFx(); } if (App.dirty) { App.dirty = false; App.refresh(); } }
+      try { if (App.game && !App.preparing) { MapView.frame(); if (App.spellFx && App.spellFx.length) App.flushSpellFx(); } if (App.dirty && !App.live) { App.dirty = false; App.refresh(); } }
       catch (e) { App.oops(e); }
       requestAnimationFrame(loop);
     };
@@ -90,7 +90,7 @@ const App = {
     setTimeout(() => {
       try { if (App.game === game) MapView.ensureLayer(MapView.plane); } finally { App.preparing = false; UI.setBusy(null); }
       // l'autre plan se prépare pendant que le joueur lit l'introduction
-      setTimeout(() => { if (App.game === game && !CombatView.active) MapView.ensureLayer(1 - MapView.plane); }, 2500);
+      setTimeout(() => { if (App.game === game && !CombatView.active) MapView.ensureLayer(1 - MapView.plane); CombatView.preloadScenes(); }, 2500);
     }, 40);
     const research = () => { if (App.game === game && (human.mustChooseResearch || (!human.researching && human.researchOptions.length))) MagicUI.research(true); };
     if (opts.intro) setTimeout(() => Setup.intro(game).then(research), 150);
@@ -1303,6 +1303,17 @@ const App = {
   },
   cancelOrders(units) { for (const u of units) { u.path = null; u.dest = null; delete u.halted; if (u.status === 'goto' || u.status === 'roadto') u.status = ''; u.roadPlan = null; } App.refresh(); },
 
+  // (0.31.76) pendant le tour des rivaux, le moteur rend la main de temps en temps : la carte se redessine, se défile et se zoome,
+  // les piles en vue y avancent. Toutes les 24 ms si le joueur bouge la carte, toutes les 60 sinon ; jamais dans un onglet caché
+  // (le navigateur y ralentit tout). Un MessageChannel et non setTimeout, qui attend au moins 4 ms à chaque fois.
+  live: false,
+  breather() {
+    let last = performance.now(), go = null; const ch = new MessageChannel(); ch.port1.onmessage = () => { const f = go; go = null; if (f) f(); };
+    return () => {
+      const now = performance.now(); if (document.hidden || now - last < (now < MapView._hot || App.drag ? 24 : 60)) return null;
+      return new Promise(res => { go = () => { last = performance.now(); res(); }; ch.port2.postMessage(0); });
+    };
+  },
   // ---------- fin de tour ----------
   async endTurn(force) {
     if (UI.busy || !App.game || App.moving || App.peeking) return;
@@ -1327,12 +1338,15 @@ const App = {
       App.refresh(); return;
     }
     UI.closeAll();
-    UI.setBusy('Les sorciers rivaux préparent leurs desseins…');
+    UI.setBusy('Les sorciers rivaux préparent leurs desseins…', true);
     const lastE = game.log[game.log.length - 1];
     UI.busyLog = true;
     await new Promise(r => setTimeout(r, 30));
     App._trail = { vis: Move.visibility(game, App.pid), segs: [] };
+    MapView.hover = null; MapView.path = null; UI.hideTip();
+    App.live = true; Game.hooks.breathe = App.breather();
     try { await Turn.endTurn(game); } catch (e) { console.error(e); UI.toast('Erreur pendant le tour : ' + U.esc(e.message), 'warn'); }
+    finally { Game.hooks.breathe = null; App.live = false; }
     // (les flèches attendent la fin des écrans du début de tour : hold)
     App.foeTrail = App._trail.segs.length ? { segs: App._trail.segs, t0: null, turn: game.turn, hold: true } : null; App._trail = null;
     UI.busyLog = false;
@@ -2361,7 +2375,7 @@ const App = {
         if (Math.abs(dx) + Math.abs(dy) > 6) App.drag.moved = true;
         if (App.drag.moved) { MapView.camX = App.drag.camX - dx / MapView.ts; MapView.camY = App.drag.camY - dy / MapView.ts; MapView.clampCam(); cv.style.cursor = 'grabbing'; }
       }
-      if (e.target === cv) {
+      if (e.target === cv && !App.live) {
         const t = MapView.screenToTile(e.clientX, e.clientY);
         App._tipEv = e;
         if (!MapView.hover || MapView.hover.x !== t.x || MapView.hover.y !== t.y) {

@@ -47,7 +47,7 @@ What made the difference:
 
 ## 4. Asset by asset
 
-**Unit figures.** Sheets of several units on a grid of equal cells, transparent background. `tools/build_hd.py` cuts them and packs them into an atlas (`assets/hd.png`), and `tools/hd_supplement.py` adds new ones without rebuilding everything.
+**Unit figures.** Sheets of several units on a grid of equal cells, transparent background. `tools/build_hd.py` cuts them and packs them into an atlas (`assets/hd.png`), and `tools/hd_supplement.py` adds new ones without rebuilding everything. The PNG atlases stay the originals; `tools/webp.py` makes the WebP versions the game downloads (run it after any change to an atlas).
 
 **Animations.** One sheet per unit (or two units per sheet to save calls). Each sheet is a 4 x 4 grid: rows for idle, walk, attack and death, 4 frames each, the unit's figure attached as reference. Excerpt:
 

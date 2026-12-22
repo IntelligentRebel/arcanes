@@ -6,7 +6,7 @@ const Sprites = {
   loadImg(src) {
     return new Promise(res => { if (!src) return res(null); const img = new Image(); img.onload = () => res(img); img.onerror = () => { console.warn('Image introuvable : ' + String(src).slice(0, 60)); res(null); }; img.src = src; });
   },
-  // (0.31.38) les grandes planches (plus de 120 Mo en tout) : téléchargées en flux, pour dire où l'on en est, et réessayées
+  // (0.31.38) les grandes planches (38 Mo en tout depuis le passage au WebP, 0.31.76) : téléchargées en flux, pour dire où l'on en est, et réessayées
   // jusqu'à trois fois ; si l'une manque encore, le jeu ne démarre pas (0.31.39 : plus de graphismes de secours). Hors http (la copie locale), l'image se charge directement.
   prog: { got: 0, total: 0, cb: null },
   async fetchImg(src) {
@@ -22,10 +22,14 @@ const Sprites = {
           const r = await fetch(src, attempt ? { cache: 'reload' } : undefined); if (!r.ok) throw new Error('HTTP ' + r.status);
           const reader = r.body.getReader(), chunks = [];
           for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); bump(value.length); }
-          const url = URL.createObjectURL(new Blob(chunks, { type: r.headers.get('content-type') || '' }));
-          img = await plain(url); URL.revokeObjectURL(url);
+          const blob = new Blob(chunks, { type: r.headers.get('content-type') || '' });
+          // (0.31.76) décodée ici, hors du fil de la page : une <img> se décodait à son premier dessin, une demi-seconde de gel par planche
+          // (les animations restent des <img> sur une machine de 4 Go ou moins : le navigateur peut alors libérer celles qui ne servent pas)
+          const roomy = !(navigator.deviceMemory && navigator.deviceMemory <= 4) || !/anim/.test(src);
+          if (window.createImageBitmap && roomy && !/title/.test(src)) try { img = await createImageBitmap(blob); } catch (e) { img = null; }
+          if (!img) { const url = URL.createObjectURL(blob); img = await plain(url); URL.revokeObjectURL(url); }
         } catch (e) { img = null; }
-      } else img = await plain(src);
+      } else { img = await plain(src); if (img && img.decode) try { await img.decode(); } catch (e) { /* elle se décodera à son premier dessin */ } }
       if (img) { if (size > mine) bump(size - mine); return img; }
       bump(-mine);
       if (attempt < 2) await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
@@ -43,7 +47,7 @@ const Sprites = {
     Sprites.prog.cb = () => { const P = Sprites.prog; if (!P.total) return; bar.style.width = Math.min(100, 100 * P.got / P.total) + '%'; if (P.got > 0 && P.got < P.total) txt.textContent = 'Chargement des graphismes : ' + mo(P.got) + ' / ' + mo(P.total) + ' Mo'; };
     return el;
   },
-  // les animations des figurines (90 Mo) : après l'écran titre, sans faire attendre ; d'ici là, les figurines restent immobiles
+  // les animations des figurines (29 Mo) : après l'écran titre, sans faire attendre ; d'ici là, les figurines restent immobiles
   async loadAnim() {
     const pages = String(window.ANIM_PNG || '').split(',').filter(Boolean); if (!pages.length) return;
     const el = typeof document !== 'undefined' ? h('div', { id: 'bgload' }) : null; if (el) document.body.append(el);

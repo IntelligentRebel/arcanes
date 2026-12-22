@@ -1,7 +1,7 @@
 'use strict';
 // État de la partie, actions du joueur, combats, lieux de pouvoir, héros et trésors.
 
-const GAME_VERSION = '0.31.75';
+const GAME_VERSION = '0.31.76';
 const FORTRESS_DISMANTLE = 10; // tours pour démanteler une forteresse conquise
 
 const Game = {
@@ -321,7 +321,7 @@ const Game = {
       const A = att.map(clone), D = defs.map(clone);
       const b = new Battle(game, { attackers: A, defenders: D, attackerPid: pid, defenderPid: D.length ? D[0].owner : city.owner, plane, x, y, city, site, sim: true, rng });
       CombatAI.autoResolve(b);
-      for (const bu of b.units) if (bu.temp) delete game.units[bu.u.id];
+      for (const bu of b.units) if (bu.temp) delete game.units[bu.u.id], Units._v++;
       if (b.winner === ATT_SIDE) wins++;
       A.forEach((cu, k) => {
         const bu = b.units.find(o => o.u === cu);
@@ -669,6 +669,7 @@ const Game = {
     let units = Game.unitsOf(game, ids);
     if (!units.length) return { ok: false, why: 'Aucune unité.' };
     const pid = units[0].owner, pl = game.players[pid];
+    if (!pl || !pl.human) await Turn.breathe();
     const plane = units[0].plane;
     tx = World.wx(game.world, tx);
     const path = Move.findPath(game, units, plane, tx, ty, { omniscient: !pl });
@@ -689,7 +690,7 @@ const Game = {
     // (le groupe revient entier : on ne le coupe pas en deux pour tomber pile à 9)
     const stuck = Game.unitsOf(game, ids).filter(u => u.jam && u.plane === u.jam[0] && u.x === u.jam[3] && u.y === u.jam[4]);
     if (stuck.length && Move.stackCount(game, stuck[0].plane, stuck[0].x, stuck[0].y, stuck[0].owner) > MAX_STACK)
-      for (const u of stuck) { u.x = u.jam[1]; u.y = u.jam[2]; u.path = null; if (u.status === 'goto') u.status = ''; u.attackOrder = false; }
+      for (const u of stuck) { u.x = u.jam[1]; u.y = u.jam[2], Units._v++; u.path = null; if (u.status === 'goto') u.status = ''; u.attackOrder = false; }
     for (const u of Game.unitsOf(game, ids)) delete u.jam;
     return r;
   },
@@ -770,7 +771,7 @@ const Game = {
       for (const u of units) {
         const c = carried(u) ? 0 : Move.stepCost(game, u, gi, plane, fx, fy, nx, ny);
         u.moves = Math.max(0, u.moves - c);
-        u.x = nx; u.y = ny; u.path.shift();
+        u.x = nx; u.y = ny, Units._v++; u.path.shift();
       }
       // Marche des vents : ceux qu'elle emporte n'en ressortent pas plus frais que qui les porte
       if (gi.windWalking) { const ww = units.filter(u => Units.stats(game, u).ab.windWalking), wm = Math.max(0, ...ww.map(u => u.moves)); for (const u of units) if (!ww.includes(u)) u.moves = Math.min(u.moves, wm); }
@@ -782,7 +783,7 @@ const Game = {
         if (site.cleared && !k0) Game.log(game, pid, U.cap(Game.siteName(site)) + ' : d\'autres sont passés avant vous, il n\'y reste rien.', { x: nx, y: ny, plane });
       }
       // passagers transportés
-      for (const o of riders) { o.x = nx; o.y = ny; o.moves = 0; o.path = null; }
+      for (const o of riders) { o.x = nx; o.y = ny, Units._v++; o.moves = 0; o.path = null; }
       moved++;
       if (pl) for (const u of units) Move.revealUnit(game, pl, u);
       if (pl) Game.meetWizards(game, pl, plane, nx, ny);
@@ -892,7 +893,7 @@ const Game = {
     { const d = typeof Book !== 'undefined' && Book.deus(game, attackers, city); if (d) return d; }
     if (!defenders.length && city && !Battle.spire(game, city)) {
       // cité sans défenseurs : prise directe (sauf une forteresse, que défend la tour du sorcier)
-      for (const u of attackers) { u.x = tx; u.y = ty; u.moves = 0; u.path = null; }
+      for (const u of attackers) { u.x = tx; u.y = ty, Units._v++; u.moves = 0; u.path = null; }
       await Game.captureCity(game, city, pid);
       Game.checkElimination(game);
       if (Game.hooks.update) Game.hooks.update({ type: 'capture' });
@@ -952,7 +953,7 @@ const Game = {
     for (const u of res.vanished || []) if (game.units[u.id]) Units.remove(game, u);
     for (const u of res.recalled || []) if (game.units[u.id]) {
       const rp = game.players[u.owner], fc = rp && Spells.summonCity(game, rp), at = fc && Spells.spotNear(game, rp, fc, u.type);
-      if (at) { u.plane = at[0]; u.x = at[1]; u.y = at[2]; u.path = null; u.dest = null; u.status = ''; }
+      if (at) { u.plane = at[0]; u.x = at[1]; u.y = at[2], Units._v++; u.path = null; u.dest = null; u.status = ''; }
       else if (rp) Game.log(game, rp.id, Units.label(u) + ' n\'a pu être rappelé : plus de place autour de ' + (fc ? fc.name : 'la forteresse') + '.', { unit: u.id });
     }
     // morts relevés en morts-vivants : ils changent de maître (la possession, elle, prend fin avec le combat)
@@ -968,7 +969,7 @@ const Game = {
       const from = a0 && game.units[a0.id] ? [a0.x, a0.y] : null;
       const spot = Game.fleeSpot(game, runners, plane, tx, ty, defenderPid, from);
       if (spot) {
-        for (const u of runners) { u.x = spot[0]; u.y = spot[1]; u.path = null; u.dest = null; u.moves = 0; if (u.status === 'goto' || u.status === 'explore') u.status = ''; }
+        for (const u of runners) { u.x = spot[0]; u.y = spot[1], Units._v++; u.path = null; u.dest = null; u.moves = 0; if (u.status === 'goto' || u.status === 'explore') u.status = ''; }
         if (game.players[defenderPid]) Game.collectCache(game, game.players[defenderPid], runners, plane, spot[0], spot[1]);
       } else {
         for (const u of runners) { if (u.hero && game.players[u.owner]) Game.log(game, u.owner, Heroes.female(game, u) ? 'L\'héroïne ' + u.hero.name + ' est tombée dans la retraite.' : 'Le héros ' + u.hero.name + ' est tombé dans la retraite.', { x: tx, y: ty, plane }); Units.remove(game, u); }
@@ -1001,7 +1002,7 @@ const Game = {
         Nemesis.saveAtSite(site, alive);
         Game.siteChanged(game, site, pid);
       }
-      for (const g of alive) delete game.units[g.id];
+      for (const g of alive) delete game.units[g.id], Units._v++;
     }
     const apl = game.players[pid], dpl = game.players[defenderPid];
     let summary = { won: atkWon, res };
@@ -1024,13 +1025,13 @@ const Game = {
         // les défenseurs restants (non combattants) sont détruits
         for (const u of Units.at(game, plane, tx, ty)) if (u.owner !== pid) { if (u.hero && game.players[u.owner]) Game.log(game, u.owner, Heroes.female(game, u) ? 'L\'héroïne ' + u.hero.name + ' est tombée avec ' + city.name + '.' : 'Le héros ' + u.hero.name + ' est tombé avec ' + city.name + '.', { city: city.id }); Units.remove(game, u); }
         const cr = ridersFor(surv);   // qui les portait sur l'eau ne les y abandonne pas
-        for (const u of surv.concat(cr)) { u.x = tx; u.y = ty; u.path = null; if (cr.includes(u)) u.moves = 0; }
+        for (const u of surv.concat(cr)) { u.x = tx; u.y = ty, Units._v++; u.path = null; if (cr.includes(u)) u.moves = 0; }
         summary.captured = await Game.captureCity(game, city, pid);
         if (origin) Game.drownStranded(game, origin[0], origin[1], origin[2]);
       } else if (!Units.at(game, plane, tx, ty).some(u => u.owner !== pid) && (!site || site.cleared)) {
         const riders = ridersFor(surv), group = surv.concat(riders);
         const ok = Move.canStand(game, group, Move.groupInfo(game, group), plane, tx, ty, pid) && !strandedBy(surv, riders).length;
-        if (ok && surv.length && Move.stackCount(game, plane, tx, ty, pid, new Set(group.map(u => u.id))) + group.length <= MAX_STACK) for (const u of group) { u.x = tx; u.y = ty; u.path = null; if (riders.includes(u)) u.moves = 0; }
+        if (ok && surv.length && Move.stackCount(game, plane, tx, ty, pid, new Set(group.map(u => u.id))) + group.length <= MAX_STACK) for (const u of group) { u.x = tx; u.y = ty, Units._v++; u.path = null; if (riders.includes(u)) u.moves = 0; }
       }
       // le nœud reste lié à son sorcier : seule une fusion (Esprit magique) le fait changer de maître
       if (apl && surv.some(u => u.plane === plane && u.x === tx && u.y === ty)) Game.collectCache(game, apl, surv, plane, tx, ty);
@@ -1050,7 +1051,7 @@ const Game = {
       for (const t of res.undead) {
         if (Move.stackCount(game, at[0], at[1], at[2], winnerPid) >= MAX_STACK) break;
         const z = Units.create(game, t, winnerPid, at[0], at[1], at[2], { undead: true }); z.moves = 0;
-        if (!Move.canStand(game, [z], Move.groupInfo(game, [z]), at[0], at[1], at[2], winnerPid)) { delete game.units[z.id]; break; }
+        if (!Move.canStand(game, [z], Move.groupInfo(game, [z]), at[0], at[1], at[2], winnerPid)) { delete game.units[z.id], Units._v++; break; }
         made++;
       }
       if (made && winnerPid >= 0) Game.log(game, winnerPid, (made > 1 ? made + ' ennemis se relèvent' : 'Un ennemi se relève') + ' en mort-vivant à votre service.');
@@ -1079,7 +1080,7 @@ const Game = {
         if (!sp) { Units.remove(game, a.u); continue; }
         at = sp;
       }
-      a.u.plane = at[0]; a.u.x = at[1]; a.u.y = at[2]; a.u.path = null; a.u.moves = 0;
+      a.u.plane = at[0]; a.u.x = at[1]; a.u.y = at[2], Units._v++; a.u.path = null; a.u.moves = 0;
     }
     // au large : des fantassins sans assez de navires (coulés pendant la bataille) se noient
     Game.drownStranded(game, plane, tx, ty);
@@ -1145,7 +1146,7 @@ const Game = {
         at = next.find(([nx, ny]) => fits(nx, ny)) || null; ring = next;
       }
       if (!at) { Game.drownStranded(game, plane, x, y); continue; }
-      for (const u of landers) { u.x = at[0]; u.y = at[1]; u.path = null; u.dest = null; u.attackOrder = false; if (['goto', 'explore', 'roadto'].includes(u.status)) u.status = ''; }
+      for (const u of landers) { u.x = at[0]; u.y = at[1], Units._v++; u.path = null; u.dest = null; u.attackOrder = false; if (['goto', 'explore', 'roadto'].includes(u.status)) u.status = ''; }
       if (game.players[pid]) Game.log(game, pid, (landers.length === 1 ? Units.subj(landers[0], 'regagne') : U.tally(landers.map(u => Units.label(u))) + ' regagnent') + ' la côte.', { x: at[0], y: at[1], plane });
     }
   },
@@ -1204,13 +1205,13 @@ const Game = {
       let at = null;
       if (oldPl) for (const h of (u.hero || u.avatar) ? homes : homes.filter(h => h.plane === city.plane).slice(0, 1)) { at = Spells.spotNear(game, oldPl, h, u.type); if (at) break; }
       if (at && (at[0] !== city.plane || at[1] !== city.x || at[2] !== city.y)) {
-        u.plane = at[0]; u.x = at[1]; u.y = at[2]; u.path = null; u.dest = null; u.attackOrder = false;
+        u.plane = at[0]; u.x = at[1]; u.y = at[2], Units._v++; u.path = null; u.dest = null; u.attackOrder = false;
         if (['goto', 'roadto', 'explore', 'heal', 'purify', 'autopurify'].includes(u.status)) u.status = '';
         if (u.status === 'governor') { u.status = ''; u.govCity = null; }
       } else if (u.hero || u.avatar) {
         // aucun refuge : le héros quitte la cité et attend sur la case voisine la plus libre, même hors de ses frontières
         const nb = World.neighbors(game.world, city.x, city.y).find(([x, y]) => !Move.hostileAt(game, old, city.plane, x, y) && !Cities.at(game, city.plane, x, y) && Move.stackCount(game, city.plane, x, y, old) < MAX_STACK && Move.canStand(game, [u], Move.groupInfo(game, [u]), city.plane, x, y, old));
-        if (nb) { u.x = nb[0]; u.y = nb[1]; u.path = null; u.dest = null; if (u.status === 'governor') { u.status = ''; u.govCity = null; } }
+        if (nb) { u.x = nb[0]; u.y = nb[1], Units._v++; u.path = null; u.dest = null; if (u.status === 'governor') { u.status = ''; u.govCity = null; } }
         else Units.remove(game, u);
       } else Units.remove(game, u);
     }
@@ -1227,7 +1228,7 @@ const Game = {
   },
   destroyCity(game, city) {
     Book.onCityGone(game, city, null);
-    delete game.cities[city.id];
+    delete game.cities[city.id]; Cities._v++;
     for (const pl of game.players) if (pl.summonCity === city.id) Cities.circleHome(game, pl);
     Cities.updateTerritory(game); Wonders.sync(game);
   },
@@ -1685,7 +1686,7 @@ const Game = {
     if (!to || !Game.earthGateCities(game, from).includes(to)) return { ok: false, why: 'Il faut une autre de vos cités dotée d\'une porte tellurique, sur le même plan.' };
     if (units.some(u => u.moves < 2)) return { ok: false, why: 'Il faut un point de mouvement à chaque unité.' };
     if (Move.stackCount(game, to.plane, to.x, to.y, u0.owner) + units.length > MAX_STACK) return { ok: false, why: to.name + ' ne peut accueillir autant d\'unités (9 au plus).' };
-    for (const u of units) { u.x = to.x; u.y = to.y; u.moves -= 2; u.path = null; u.dest = null; if (u.status === 'goto') u.status = ''; }
+    for (const u of units) { u.x = to.x; u.y = to.y, Units._v++; u.moves -= 2; u.path = null; u.dest = null; if (u.status === 'goto') u.status = ''; }
     const pl = game.players[u0.owner]; if (pl) for (const u of units) Move.revealUnit(game, pl, u);
     return { ok: true };
   },
@@ -1717,7 +1718,7 @@ const Game = {
     const why = Game.planeShiftBlock(game, units, u0.plane, u0.x, u0.y);
     if (why) return { ok: false, why };
     const np = 1 - u0.plane;
-    for (const u of units) { u.plane = np; u.moves = 0; u.path = null; u.dest = null; u.roadPlan = null; u.attackOrder = false; if (['goto', 'roadto', 'explore', 'autopurify'].includes(u.status)) u.status = ''; }
+    for (const u of units) { u.plane = np, Units._v++; u.moves = 0; u.path = null; u.dest = null; u.roadPlan = null; u.attackOrder = false; if (['goto', 'roadto', 'explore', 'autopurify'].includes(u.status)) u.status = ''; }
     const pl = game.players[u0.owner]; if (pl) Move.reveal(game, pl, np, u0.x, u0.y, 2);
     Veil.onCross(game, pl, units.length);
     return { ok: true };

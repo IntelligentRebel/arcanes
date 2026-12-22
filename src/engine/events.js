@@ -67,10 +67,10 @@ const Dilemmas = {
   duelOnce(game, hero, champ, rng, dmg) {
     game.simId = game.simId || 0;
     const h = Object.assign(JSON.parse(JSON.stringify(hero)), { id: -(++game.simId) });
-    const c = Units.create(game, champ, -1, hero.plane, hero.x, hero.y); delete game.units[c.id]; c.dmg = dmg || 0;
+    const c = Units.create(game, champ, -1, hero.plane, hero.x, hero.y); delete game.units[c.id], Units._v++; c.dmg = dmg || 0;
     const bt = new Battle(game, { attackers: [h], defenders: [c], attackerPid: hero.owner, defenderPid: -1, plane: hero.plane, x: hero.x, y: hero.y, sim: true, rng, tac: [3, 1] });
     CombatAI.autoResolve(bt);
-    for (const b of bt.units) if (b.temp) delete game.units[b.u.id];
+    for (const b of bt.units) if (b.temp) delete game.units[b.u.id], Units._v++;
     return { won: bt.winner === ATT_SIDE, dmg: h.dmg };
   },
   // ---------- les dilemmes ----------
@@ -721,7 +721,7 @@ Object.assign(Rite, {
         const at = Spells.spotNear(game, pl, { plane: d.plane, x, y }, d.type);
         if (at && at[1] === x && at[2] === y) { const dd = World.dist(w, x, y, d.x, d.y); if (dd < bd) { bd = dd; best = at; } }
       }
-      if (best) { d.x = best[1]; d.y = best[2]; d.path = null; d.dest = null; return true; }
+      if (best) { d.x = best[1]; d.y = best[2], Units._v++; d.path = null; d.dest = null; return true; }
     }
     return false;
   },
@@ -998,7 +998,7 @@ const Book = {
     if (b.revealed) { if (!Book.guards(game).length) Book.claim(game, pl.id, { plane, x, y }); return null; }
     // le sceau se brise : la troupe est repoussée d'une case, les gardiens se dressent
     b.revealed = true; b.revealedBy = pl.id; b.revealedTurn = game.turn;
-    for (const u of units) if (game.units[u.id]) { u.x = fx; u.y = fy; u.path = null; }
+    for (const u of units) if (game.units[u.id]) { u.x = fx; u.y = fy, Units._v++; u.path = null; }
     Book.raiseGuards(game);
     Game.log(game, pl.id, 'Le sceau se brise : les gardiens du Livre de légende se dressent et repoussent vos troupes.', { book: true, x, y, plane, modal: !!pl.human });
     return 'stop';
@@ -1181,7 +1181,7 @@ Object.assign(Book, {
       at = next.find(([x, y]) => fits(x, y)) || null; ring = next;
     }
     if (!at) { stop(); return null; }
-    for (const u of units) { u.plane = c.plane; u.x = at[0]; u.y = at[1]; }
+    for (const u of units) { u.plane = c.plane; u.x = at[0]; u.y = at[1], Units._v++; }
     stop();
     if (pl) Move.reveal(game, pl, c.plane, at[0], at[1], 1);
     return c;

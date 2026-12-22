@@ -2,19 +2,25 @@
 // Fin de tour : économie, croissance, production, recherche, magie, événements, neutres.
 
 const Turn = {
-  async endTurn(game) {
+  // une pause entre deux morceaux du tour : l'interface la fournit (Game.hooks.breathe) et s'en sert pour redessiner la carte ;
+  // sans interface (bancs, tests) il n'y a rien à attendre, et le déroulé est le même
+  breathe() { return Game.hooks.breathe ? Game.hooks.breathe() : null; },
+  async endTurn(game) { return Units.indexed(() => Turn.play(game)); },
+  async play(game) {
     if (game.over) return;
     Wonders.sync(game);
     // 1. les sorciers IA jouent (sauf ceux que l'Arrêt du temps d'un rival fige)
     for (const pl of game.players) {
       if (!pl.alive || pl.human || Turn.frozen(game, pl)) continue;
+      await Turn.breathe();
       try { await AI.takeTurn(game, pl); } catch (e) { console.error('IA', pl.name, e); }
       if (game.over) return;
     }
     // 2. pillards et monstres errants (figés eux aussi par l'Arrêt du temps)
     if (!game.players.some(o => o.alive && o.globals.includes('time_stop'))) try { await Neutrals.act(game); } catch (e) { console.error('Neutres', e); }
     // 3. traitement économique de chaque sorcier
-    for (const pl of game.players) if (pl.alive) Turn.processPlayer(game, pl);
+    for (const pl of game.players) { await Turn.breathe(); if (pl.alive) Turn.processPlayer(game, pl); }
+    await Turn.breathe();
     Turn.processNeutralCities(game);
     Turn.processGlobals(game);
     Game.nodesTick(game);
@@ -25,6 +31,7 @@ const Turn = {
     Crisis.tick(game);
     Finale.tick(game);
     Game.tickFallen(game);
+    await Turn.breathe();
     Turn.randomEvents(game);
     Dilemmas.tick(game);
     Endgame.tick(game);
@@ -36,6 +43,7 @@ const Turn = {
     Book.tick(game);
     if (typeof Novel !== 'undefined') Novel.tick(game);
     Game.rescueStranded(game);
+    await Turn.breathe();
     // 4. nouveau tour
     game.turn++;
     for (const pl of game.players) if (pl.alive) {
@@ -695,6 +703,7 @@ const Neutrals = {
     const neutral = Object.values(game.units).filter(u => u.owner === -1 && !u.guardian && !u.bookGuard);   // (les gardiens du Livre ne quittent pas sa case)
     const groups = U.groupBy(neutral, u => u.plane + ',' + u.x + ',' + u.y);
     for (const k in groups) {
+      await Turn.breathe();
       const units = groups[k].filter(u => game.units[u.id]);
       if (!units.length) continue;
       const u0 = units[0];

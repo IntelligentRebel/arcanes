@@ -26,7 +26,7 @@ async def main():
     full = copy(tmp, 'complete')
     bad = copy(tmp, 'incomplete')
     os.remove(os.path.join(bad, 'assets', 'portraits.png'))
-    shutil.copyfile(os.path.join(bad, 'assets', 'fx.png'), os.path.join(bad, 'assets', 'falls', 'banished_aldoran.jpg'))
+    shutil.copyfile(os.path.join(bad, 'assets', 'weapons.png'), os.path.join(bad, 'assets', 'falls', 'banished_aldoran.jpg'))
     de = os.path.join(bad, 'lang', 'de.js'); s = open(de, encoding='utf-8').read()
     open(de, 'w', encoding='utf-8').write(s[:s.index('(window.I18N_SIG')])
     async with async_playwright() as p:

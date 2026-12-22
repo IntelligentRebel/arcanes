@@ -47,7 +47,7 @@ Ce qui a fait la différence :
 
 ## 4. Famille par famille
 
-**Figurines des unités.** Des planches de plusieurs unités sur une grille de cases égales, fond transparent. `tools/build_hd.py` les découpe et les range dans un atlas (`assets/hd.png`), et `tools/hd_supplement.py` ajoute les nouvelles sans tout reconstruire.
+**Figurines des unités.** Des planches de plusieurs unités sur une grille de cases égales, fond transparent. `tools/build_hd.py` les découpe et les range dans un atlas (`assets/hd.png`), et `tools/hd_supplement.py` ajoute les nouvelles sans tout reconstruire. Les atlas PNG restent les originaux ; `tools/webp.py` en fait les versions WebP que le jeu télécharge (à lancer après tout changement d'un atlas).
 
 **Animations.** Une planche par unité (ou deux unités par planche pour économiser des appels). Chaque planche est une grille de 4 x 4 : une rangée pour le repos, la marche, l'attaque et la mort, 4 images chacune, avec la figurine de l'unité jointe en référence. Extrait :
 

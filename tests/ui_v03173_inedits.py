@@ -35,7 +35,7 @@ async def main():
         await pg.evaluate("""(N) => { UI.closeAll(); document.querySelector('.title-screen') && document.querySelector('.title-screen').remove(); Sfx.play = () => {}; Music.jingle = () => true;
           const g = Game.newGame({ seed: 5, opponents: 2, crisis: 'off', finale: 'off', human: { name: 'X', portrait: 0, books: { death: 4, chaos: 4, sorcery: 3 }, retorts: [], race: 'highmen' } });
           App.start(g); const me = App.me(); for (const id of N) if (id !== 'great_inversion' && !me.known.includes(id)) me.known.push(id); me.mana = 5000; }""", NOVEL)
-        await pg.wait_for_timeout(2000); await pg.evaluate("UI.closeAll()")
+        await pg.wait_for_timeout(1800); await pg.wait_for_function("UI.modals.length > 0", timeout=9000); await pg.evaluate("UI.closeAll()")
         r = await pg.evaluate("(N) => N.filter(id => !Sprites.hasHD('spell:' + id))", NOVEL)
         ok(not r, 'icônes des 9 sorts dans l\'atlas' + (' (manquent : %r)' % r if r else ''))
         # un combat en rase campagne
@@ -110,7 +110,7 @@ async def main():
         ok('Grande Inversion' in r['info'], 'la case annonce la Grande Inversion')
         await pg.wait_for_timeout(700); await pg.screenshot(path=os.path.join(SHOTS, '03173-inversion-annonce.png'))
         await pg.evaluate("""() => { const g = App.game; g.inversion.at = g.turn; Novel.invPerform(g); g.turn++; void App.eventPrompts(); }""")
-        await pg.wait_for_timeout(1500)
+        await pg.wait_for_function("document.querySelector('.modal .lm-art img')", timeout=9000); await pg.wait_for_timeout(300)
         txt = await pg.evaluate("document.querySelector('.modal') ? document.querySelector('.modal').innerText : ''")
         img = await pg.evaluate("!!document.querySelector('.modal .lm-art img')")
         ok('Grande Inversion' in txt and img, 'la Grande Inversion a lieu : fenêtre illustrée')

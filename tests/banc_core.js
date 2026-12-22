@@ -3,7 +3,7 @@
 
 // une variante : « niveau{"exp"}@adversaires », ou un objet { nom, niveau, exp, signes } (plans d'entraînement)
 function bancVariant(l) {
-  if (typeof l === 'object') return { level: l.niveau, exp: l.exp || {}, opp: l.adversaires || null, oppexp: l.expAdversaires || null, noRite: !!l.sansRituel, rite: l.rituel || null, bookGuard: l.gardiens || null, label: l.nom, finale: l.crise || null, finaleCfg: l.reglagesCrise || null, signs: l.signes || null, otherPlane: l.autrePlan != null ? l.autrePlan : null, noWonders: !!l.sansOuvrages, flatOverstretch: !!l.malusFixes, propOverstretch: !!l.malusProportionnels, myrranOld: !!l.myrrienAvant };
+  if (typeof l === 'object') return { level: l.niveau, exp: l.exp || {}, rules: l.regles || null, opp: l.adversaires || null, oppexp: l.expAdversaires || null, noRite: !!l.sansRituel, rite: l.rituel || null, bookGuard: l.gardiens || null, label: l.nom, finale: l.crise || null, finaleCfg: l.reglagesCrise || null, signs: l.signes || null, otherPlane: l.autrePlan != null ? l.autrePlan : null, noWonders: !!l.sansOuvrages, flatOverstretch: !!l.malusFixes, propOverstretch: !!l.malusProportionnels, myrranOld: !!l.myrrienAvant };
   const m = l.match(/^(\w+)(\{.*\})?(@(\w+))?$/);
   if (!m) throw new Error('variante illisible : ' + l);
   return { level: m[1], exp: m[2] ? JSON.parse(m[2]) : {}, opp: m[4] || null, label: l };
@@ -16,7 +16,7 @@ function bancJobs(plan) {
     const vs = ex.variantes.map(bancVariant);
     for (let s = 0; s < ex.graines; s++) for (const v of vs) {
       const seed = ex.graine + s;
-      jobs.push({ key: ex.id + '|' + v.label + '|' + seed, exp_id: ex.id, seed, level: v.level, exp: v.exp, label: v.label, opp: v.opp || ex.adversaires, subjexp: true,
+      jobs.push({ key: ex.id + '|' + v.label + '|' + seed, exp_id: ex.id, seed, level: v.level, exp: v.exp, rules: v.rules || null, lab: !!ex.mesures, label: v.label, opp: v.opp || ex.adversaires, subjexp: true,
         turns: ex.tours, checkpoints: bancPoints(ex), bossPoints: !!ex.boss, benchHuman: ex.joueurHumain !== false, otherPlane: v.otherPlane, order: (s + 0.5) / ex.graines, oppmix: ex.melange || null, oppexp: v.oppexp || ex.expAdversaires || null, noRite: v.noRite || null, rite: v.rite || null, noWonders: v.noWonders || null, flatOverstretch: v.flatOverstretch || null, propOverstretch: v.propOverstretch || null, myrranOld: v.myrranOld || null, race: ex.races ? ex.races[s % ex.races.length] : null, boost: !!ex.avance, bookGuard: v.bookGuard || null, bookGift: ex.cadeauLivre || null, finale: v.finale || null, finaleCfg: v.finaleCfg || null });
     }
   }
@@ -110,6 +110,12 @@ function bancReport(plan, all, total, errCount) {
       if (ex.esprits && a.some(r => r.spirits)) { const sm = k => bancMean(a.map(r => (r.spirits && r.spirits[k]) || 0)); line += '  esprits invoqués ' + sm('made').toFixed(1) + ', liés à un nœud ' + sm('melded').toFixed(1) + ', nœuds tenus à la fin ' + sm('nodes').toFixed(1); }
       if (ex.croisade) line += '  croisade : failles ouvertes par sort ' + m('riftsCast').toFixed(2) + ' par partie, cités prises d\'un plan à l\'autre ' + m('xcaps').toFixed(2) + ' (au meneur du moment ' + m('xcapsL').toFixed(2) + ')';
       L.push(line);
+      // (banc 29) les mesures d'une règle posée pour tous : moyenne, et écart à la référence sur la même carte
+      if (ex.mesures && a.some(r => r.mes)) for (const [k, nom] of ex.mesures) {
+        const g = r => r.mes && r.mes[k] != null ? +r.mes[k] : null, xs = a.map(g).filter(x => x != null); if (!xs.length) continue;
+        const flat = rs2 => rs2.map(r => ({ seed: r.seed, v: g(r) })), p = lab !== lab0 ? bancPaired(flat(a), flat(base), 'v') : null;
+        L.push('      ' + nom.padEnd(52) + bancMean(xs).toFixed(2).padStart(9) + (p ? '   ' + (p.m >= 0 ? '+' : '') + p.m.toFixed(2) + ' ± ' + p.se.toFixed(2) : ''));
+      }
       if (lab !== lab0) {
         const name = k => k === 'score' ? 'final' : k === 'rank' ? 'rang final' : k === 'lead200Kept' ? 'meneur du t200 encore 1er' : k === 'lead100Kept' ? 'meneur du t100 encore 1er' : k === 'gapEndLn' ? 'avance finale du 1er (log)' : 't' + k.slice(5);
         const fine = k => k === 'rank' || k === 'lead200Kept' || k === 'lead100Kept' || k === 'gapEndLn';

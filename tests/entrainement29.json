@@ -1,0 +1,195 @@
+{
+ "nom": "Entraînement 29 : moteur 0.31.76 ; de petites armées et des vétérans promus, une ville d'armes pour l'IA, et la mémoire des épreuves en Hardcore",
+ "experiences": [
+  {
+   "id": "petites_armees",
+   "note": "Difficile, 250 tours. Deux règles à l'essai, posées pour TOUS les sorciers et par le banc seulement. Petites armées : au-delà de 6 troupes plus 2 par cité, chaque troupe levée de plus coûte 1 or par tour, puis 2. Vétérans promus : dans une cité à caserne, une troupe vétérane devient contre de l'or une troupe d'élite de son peuple, si l'empire sait la former. À lire : les mesures (effectifs, part de l'élite, changements de meneur, avance finale) et la durée d'une partie ; le score du sorcier observé ne dit rien ici, tous jouent la même règle.",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 760000,
+   "graines": 360,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": true,
+   "mesures": [
+    [
+     "par100",
+     "t100 : unités par sorcier"
+    ],
+    [
+     "troupes100",
+     "t100 : dont troupes levées"
+    ],
+    [
+     "elite100",
+     "t100 : troupes d'élite, % des troupes levées"
+    ],
+    [
+     "par150",
+     "t150 : unités par sorcier"
+    ],
+    [
+     "troupes150",
+     "t150 : dont troupes levées"
+    ],
+    [
+     "elite150",
+     "t150 : troupes d'élite, % des troupes levées"
+    ],
+    [
+     "par200",
+     "t200 : unités par sorcier"
+    ],
+    [
+     "troupes200",
+     "t200 : dont troupes levées"
+    ],
+    [
+     "elite200",
+     "t200 : troupes d'élite, % des troupes levées"
+    ],
+    [
+     "par250",
+     "t250 : unités par sorcier"
+    ],
+    [
+     "troupes250",
+     "t250 : dont troupes levées"
+    ],
+    [
+     "elite250",
+     "t250 : troupes d'élite, % des troupes levées"
+    ],
+    [
+     "veterans200",
+     "t200 : troupes vétéranes, %"
+    ],
+    [
+     "invoc200",
+     "t200 : invocations, % des unités"
+    ],
+    [
+     "meneurs",
+     "changements de meneur (relevé tous les 10 tours)"
+    ],
+    [
+     "avance",
+     "avance finale du premier sur le deuxième (×)"
+    ],
+    [
+     "batailles",
+     "assauts par partie"
+    ],
+    [
+     "parBataille",
+     "unités par assaut"
+    ],
+    [
+     "promotions",
+     "promotions par partie"
+    ],
+    [
+     "congedies",
+     "troupes congédiées par partie"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ]
+   ],
+   "variantes": [
+    {
+     "nom": "jeu 0.31.76",
+     "niveau": "hard",
+     "autrePlan": 2
+    },
+    {
+     "nom": "petites armées",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "regles": {
+      "cap": true
+     }
+    },
+    {
+     "nom": "vétérans promus",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "regles": {
+      "promo": true
+     }
+    },
+    {
+     "nom": "les deux",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "regles": {
+      "cap": true,
+      "promo": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "ville_armes",
+   "note": "Difficile, 250 tours, règles du jeu. Le sorcier observé fait d'une de ses cités une ville d'armes, qui bâtit dès le tour 40 de quoi former la troupe d'élite de son peuple la plus proche ; les trois adversaires jouent sans. À lire : le score, les tours 150 et 200, la survie.",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 770000,
+   "graines": 380,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": true,
+   "variantes": [
+    {
+     "nom": "jeu 0.31.76",
+     "niveau": "hard",
+     "autrePlan": 2
+    },
+    {
+     "nom": "ville d'armes",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "arms": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "memoire_hardcore",
+   "note": "Hardcore contre Difficile, 250 tours. Une épreuve simulée contre la cité visée sert à toutes les cités du même tour au lieu d'être rejouée pour chacune. À lire : le score (il ne doit pas baisser) et la durée d'une partie.",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 780000,
+   "graines": 280,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": true,
+   "variantes": [
+    {
+     "nom": "sans mémoire (jeu 0.31.76)",
+     "niveau": "hardcore",
+     "autrePlan": 2,
+     "exp": {
+      "no_tmemo": true
+     }
+    },
+    {
+     "nom": "avec mémoire",
+     "niveau": "hardcore",
+     "autrePlan": 2
+    }
+   ]
+  }
+ ]
+}

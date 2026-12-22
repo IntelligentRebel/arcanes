@@ -64,7 +64,7 @@ async def main():
             n['hd'] += 1
             if n['hd'] == 1: await route.abort()
             else: await route.continue_()
-        await pg.route('**/assets/hd.png', flaky)
+        await pg.route('**/assets/hd.webp', flaky)
         await pg.goto(url); await pg.wait_for_selector('.title-screen', timeout=30000)
         ok(n['hd'] >= 2 and await pg.evaluate("() => !!Sprites.hd"), 'un échec passager : réessayé (%d essais), graphismes HD en place' % n['hd'])
         await ctx.close()
@@ -75,7 +75,7 @@ async def main():
         async def gate(route):
             if block['on']: await route.abort()
             else: await route.continue_()
-        await pg.route('**/assets/hd.png', gate)
+        await pg.route('**/assets/hd.webp', gate)
         await pg.goto(url); await pg.wait_for_selector('#boot button', timeout=40000)
         w = await pg.evaluate("() => document.getElementById('boot').innerText")
         ok('failed to download' in w and 'Retry' in w and not await pg.evaluate("() => !!document.querySelector('.title-screen')"), 'planche HD introuvable : pas de jeu, « Réessayer » (%r)' % w.replace('\n', ' ')[:70])

@@ -172,6 +172,7 @@ const MapView = {
   },
   buildLayer(p) {
     const world = MapView.game.world;
+    MapView.water[p] = null;
     MapView.layers[p] = MapView.renderLayer(world, p);
     MapView.layerVersion[p] = MapView.worldVersion; MapView.layerSig[p] = MapView.sig(world, p);
   },
@@ -289,6 +290,7 @@ const MapView = {
     const R = Math.max(16, Math.round(L / 2));
     const F = MapView.terrainFields(world, p, R);
     const K = L / R, MW = F.MW;
+    MapView.water[p] = MapView.waterMask(F);
     const mc = document.createElement('canvas'), mctx = mc.getContext('2d');
     const tmp = document.createElement('canvas'); tmp.width = c.width; tmp.height = c.height;
     const tctx = tmp.getContext('2d');
@@ -496,23 +498,72 @@ const MapView = {
     ctx.fillStyle = c[1]; ctx.fillRect(X + 3, Y + 2, 2, 2);
   },
 
-  // ---------- rendu ----------
-  draw() {
-    const game = MapView.game; if (!game) return;
-    const ctx = MapView.ctx, dpr = MapView.dpr, W = innerWidth, H = innerHeight, ts = MapView.ts, p = MapView.plane;
-    const world = game.world;
-    MapView.ensureLayer(p);
-    if (MapView.visTurn !== MapView.visKey()) { MapView.vis = Move.visibility(game, MapView.pid); MapView.visTurn = MapView.visKey(); if (typeof App !== 'undefined' && App.recordIntel) App.recordIntel(MapView.vis); }
+  // ---------- cadence (0.31.76) ----------
+  // Redessiner la carte coûte de 10 à 30 ms : à chaque image quand le joueur agit (souris, défilement, zoom, pile en marche, effet),
+  // quinze fois par seconde pour les lueurs et les figurines au repos, quatre derrière une fenêtre, et rien sous une bataille.
+  _last: 0, _hot: 0, _seen: [],
+  wake(ms) { MapView._hot = Math.max(MapView._hot, performance.now() + (ms || 250)); },
+  frame() {
+    const M = MapView, now = performance.now(); if (!M.game) return;
+    if (typeof CombatView !== 'undefined' && CombatView.active) { M._last = 0; return; }
+    const A = typeof App !== 'undefined' ? App : {}, G = typeof MagicUI !== 'undefined' ? MagicUI.targeting : null, modals = (UI.modals || []).length;
+    const st = [M.camX, M.camY, M.ts, M.plane, M.hover, M.sel, M.path, M.forecast, M.roadPreview, M.zone, M.game, M.worldVersion, M.visTurn, M._visBump, innerWidth, innerHeight, M.dpr,
+      G, A.showLairs, A.showNodes, A.showThreats, A.foeTrail, A.sel, A.live, modals];
+    let changed = st.length !== M._seen.length; for (let i = 0; !changed && i < st.length; i++) changed = st[i] !== M._seen[i];
+    if (changed) { M._seen = st; M._hot = Math.max(M._hot, now + 120); }
+    const T = A.foeTrail, moving = (M.anim && now - M.anim.t0 < M.anim.dur + 120) || M.flashes.length || M.floats.length || (M.fx && M.fx.length) || (M.pings || []).some(q => now - q.t0 < 4100)
+      || (T && T.t0 != null && now - T.t0 < 6700);
+    const every = now < M._hot || moving ? 0 : modals ? 250 : A.live ? 200 : 66;
+    if (now - M._last < every - 6) return;
+    M._last = now; M.draw();
+  },
+
+  // ---------- fond peint d'avance (0.31.76) ----------
+  // Sols, routes, givre, corruption et territoires : une image un peu plus grande que l'écran, refaite seulement quand on sort de sa marge,
+  // quand le zoom change ou quand le monde visible a changé. Le reste du temps, elle est recopiée d'un bloc.
+  BASE_M: 192, _base: null, water: [null, null],
+  colorOf(o) { const g = MapView.game, pl = g.players[o]; return !pl ? '#9a9a9a' : o === MapView.pid || Players.knows(g, MapView.pid, o) ? pl.color : '#9a958a'; },
+  // signature de ce que montre le fond : tout ce qui peut y changer, case par case, sur la fenêtre peinte
+  baseSig(B) {
+    const g = MapView.game, w = g.world, P = w.planes[B.p], ex = g.players[MapView.pid].explored[B.p], fr = P.frost;
+    let h = 17;
+    for (let y = B.y0; y <= B.y1; y++) for (let xx = B.x0; xx <= B.x1; xx++) {
+      const i = y * w.w + World.wx(w, xx);
+      h = (Math.imul(h, 31) + (ex[i] ? 1 : 0) + (P.corrupt[i] ? 2 : 0) + (P.road[i] || 0) * 4 + (fr && fr[i] ? 16 : 0) + (P.owner[i] + 2) * 32) | 0;
+    }
+    return h + '|' + g.players.map(o => MapView.colorOf(o.id)).join('');
+  },
+  drawBase(ctx, p, left, top, W, H, ts, dpr, ex, now) {
+    const world = MapView.game.world, M = MapView.BASE_M, layer = MapView.layers[p], sea = MapView.seaMoves(p); let B = MapView._base, dx = 0, dy = 0;
+    const fits = () => { if (!B || B.p !== p || B.ts !== ts || B.dpr !== dpr || B.W !== W || B.H !== H || B.layer !== layer || B.sea !== sea || B.game !== MapView.game) return false;
+      dx = ((left - B.left) % world.w + world.w * 1.5) % world.w - world.w / 2; dy = top - B.top;
+      return Math.abs(dx * ts) <= M && Math.abs(dy * ts) <= M; };
+    if (!fits() || MapView.baseSig(B) !== B.sig) {
+      const cv = B ? B.cv : document.createElement('canvas'), cw = Math.floor((W + 2 * M) * dpr), ch = Math.floor((H + 2 * M) * dpr);
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      const L = left - M / ts, Tp = top - M / ts, w2 = W + 2 * M, h2 = H + 2 * M;
+      B = MapView._base = { cv, ctx: B ? B.ctx : cv.getContext('2d'), sea, p, left, top, ts, dpr, W, H, layer, game: MapView.game,
+        x0: Math.floor(L) - 1, x1: Math.ceil(L + w2 / ts) + 1, y0: Math.max(0, Math.floor(Tp) - 1), y1: Math.min(world.h - 1, Math.ceil(Tp + h2 / ts) + 1) };
+      B.sig = MapView.baseSig(B);
+      B.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      MapView.paintBase(B.ctx, p, L, Tp, w2, h2, ts, dpr, ex, B);
+      dx = dy = 0;
+    }
+    if (sea && B.wet) MapView.drawSea(ctx, p, left, top, W, H, ts, dpr, now);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(B.cv, -Math.round((dx * ts + M) * dpr), -Math.round((dy * ts + M) * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
-    // couche statique (avec enroulement)
-    const layer = MapView.layers[p];
-    const left = MapView.camX - W / 2 / ts, top = MapView.camY - H / 2 / ts;
+  },
+  // combien on est loin de la carte : 0 au zoom ordinaire, 1 au plus loin
+  far(ts) { return U.clamp((64 - ts) / 36, 0, 1); },
+  paintBase(ctx, p, left, top, W, H, ts, dpr, ex, B) {
+    const world = MapView.game.world, layer = B.layer, { x0, x1, y0, y1 } = B;
+    const pos = (x, y) => ({ x: (x - left) * ts, y: (y - top) * ts });
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
     // réduction lissée, agrandissement net (pixel art)
     ctx.imageSmoothingEnabled = ts < MapView.LT; ctx.imageSmoothingQuality = 'high';
     const LT = MapView.LT;
-    for (let k = -1; k <= 1; k++) {
+    for (let k = Math.floor(left / world.w); k <= Math.floor((left + W / ts) / world.w); k++) {
       // seule la portion visible de la couche est copiée
       const ox = (k * world.w - left) * ts, oy = -top * ts;
       if (ox + world.w * ts < 0 || ox > W) continue;
@@ -526,16 +577,20 @@ const MapView = {
       ctx.drawImage(layer, sx0 * LT, sy0 * LT, (sx1 - sx0) * LT, (sy1 - sy0) * LT, dx0, oy + sy0 * ts, dx1 - dx0, (sy1 - sy0) * ts);
     }
     ctx.imageSmoothingEnabled = false;
-    // tuiles visibles
-    const x0 = Math.floor(left) - 1, x1 = Math.ceil(MapView.camX + W / 2 / ts) + 1;
-    const y0 = Math.max(0, Math.floor(top) - 1), y1 = Math.min(world.h - 1, Math.ceil(MapView.camY + H / 2 / ts) + 1);
-    const pl = game.players[MapView.pid];
-    const ex = pl.explored[p], vis = MapView.vis[p];
-    const pos = (x, y) => ({ x: (x - left) * ts, y: (y - top) * ts });
-    const now = performance.now();
+    // (0.31.76) le Miroir, vu de loin : le sol pâlit un peu, sinon cités et repaires se perdent dans le violet sombre
+    if (p === 1) { ctx.fillStyle = 'rgba(178,186,226,' + (.05 + .13 * MapView.far(ts)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+    // l'eau : le fond s'y éclaircit pour laisser passer celle qui bouge dessous
+    B.wet = false;
+    if (B.sea) {
+      for (let y = y0; y <= y1 && !B.wet; y++) for (let xx = x0; xx <= x1; xx++) { const i = y * world.w + World.wx(world, xx); if (ex[i] && World.isWater(world.planes[p].terr[i])) { B.wet = true; break; } }
+      if (B.wet) {
+        ctx.globalCompositeOperation = 'destination-out'; ctx.imageSmoothingEnabled = true;
+        for (let k = Math.floor(left / world.w); k <= Math.floor((left + W / ts) / world.w); k++) ctx.drawImage(MapView.water[p], (k * world.w - left) * ts, -top * ts, world.w * ts, world.h * ts);
+        ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
+      }
+    }
     // routes : des bandes pavées, bord sombre puis revêtement, en deux passes pour des jonctions propres
     MapView.drawRoads(ctx, world, p, ex, x0, x1, y0, y1, pos, ts);
-    // corruption, auras, frontières
     ctx.lineCap = 'round';
     for (let y = y0; y <= y1; y++) for (let xx = x0; xx <= x1; xx++) {
       const x = World.wx(world, xx), i = y * world.w + x;
@@ -567,27 +622,161 @@ const MapView = {
         ctx.moveTo(P.x + ts * .48, P.y + ts * (.5 + hsh * .02)); ctx.lineTo(P.x + ts * (.42 + hsh * .03), P.y + ts * .82);
         ctx.stroke();
       }
-      const own = world.planes[p].owner[i];
-      if (own >= 0 && game.players[own]) {
-        const col = game.players[own].color;
-        ctx.fillStyle = col + '14'; ctx.fillRect(P.x, P.y, ts, ts);
-        ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, ts / 22);
-        for (const [dx, dy] of U.DIRS4) {
-          const ny = y + dy; if (!World.inY(world, ny)) continue;
-          if (world.planes[p].owner[World.idx(world, x + dx, ny)] === own) continue;
-          ctx.beginPath();
-          const a = dx === 1 ? [P.x + ts - 1, P.y, P.x + ts - 1, P.y + ts] : dx === -1 ? [P.x + 1, P.y, P.x + 1, P.y + ts] : dy === 1 ? [P.x, P.y + ts - 1, P.x + ts, P.y + ts - 1] : [P.x, P.y + 1, P.x + ts, P.y + 1];
-          ctx.setLineDash([ts / 6, ts / 10]); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[2], a[3]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    MapView.drawTerritories(ctx, world, p, x0, x1, y0, y1, pos, ts);
+  },
+  // (0.31.76) les territoires : le contour de chaque royaume suivi d'un trait continu aux angles adoucis, une bande de sa couleur
+  // à l'intérieur, et une teinte d'autant plus franche qu'on regarde de loin
+  drawTerritories(ctx, world, p, x0, x1, y0, y1, pos, ts) {
+    const own = world.planes[p].owner, W = world.w, nx = x1 - x0 + 1, ny = y1 - y0 + 1, at = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? -1 : own[(j + y0) * W + World.wx(world, i + x0)];
+    const who = new Set(); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const o = at(i, j); if (o >= 0) who.add(o); }
+    const far = MapView.far(ts), O = pos(x0, y0), S = nx + 1;
+    for (const o of who) {
+      if (!MapView.game.players[o]) continue;
+      // les bords, orientés (le royaume à droite), rangés par sommet de départ
+      const from = new Map(), add = (a, b) => { const l = from.get(a); if (l) l.push(b); else from.set(a, [b]); };
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (at(i, j) !== o) continue;
+        const v = j * S + i;
+        if (at(i, j - 1) !== o) add(v, v + 1);
+        if (at(i + 1, j) !== o) add(v + 1, v + S + 1);
+        if (at(i, j + 1) !== o) add(v + S + 1, v + S);
+        if (at(i - 1, j) !== o) add(v + S, v);
+      }
+      const path = new Path2D(), X = v => O.x + (v % S) * ts, Y = v => O.y + Math.floor(v / S) * ts;
+      while (from.size) {
+        const start = from.keys().next().value, loop = [start]; let prev = null, cur = start;
+        for (;;) {
+          const l = from.get(cur); if (!l) break;
+          // à un croisement de deux coins, on reste sur le même morceau (virage à droite)
+          let k = 0; if (l.length > 1 && prev != null) { const d = cur - prev, right = d === 1 ? S : d === S ? -1 : d === -1 ? -S : 1; k = Math.max(0, l.indexOf(cur + right)); }
+          const nxt = l[k]; if (l.length > 1) l.splice(k, 1); else from.delete(cur);
+          prev = cur; cur = nxt; if (cur === start) break; loop.push(cur);
+        }
+        const n = loop.length; if (n < 4) continue;
+        // par le milieu de chaque bord, le sommet servant de point de contrôle : une marche d'escalier devient une pente douce
+        const mx = i => (X(loop[i % n]) + X(loop[(i + 1) % n])) / 2, my = i => (Y(loop[i % n]) + Y(loop[(i + 1) % n])) / 2;
+        path.moveTo(mx(0), my(0));
+        for (let i = 1; i <= n; i++) path.quadraticCurveTo(X(loop[i % n]), Y(loop[i % n]), mx(i), my(i));
+        path.closePath();
+      }
+      const rgb = hexToRgb(MapView.colorOf(o)), c = rgb.join(','), lite = rgb.map(v => Math.round(v + (255 - v) * .35)).join(',');
+      ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+      // de loin, la teinte prend le pas sur la couleur du sol sans en effacer le relief
+      if (far > .05) { ctx.globalCompositeOperation = 'color'; ctx.fillStyle = 'rgba(' + c + ',' + (.25 * far).toFixed(3) + ')'; ctx.fill(path); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.fillStyle = 'rgba(' + c + ',' + (.06 + .1 * far).toFixed(3) + ')'; ctx.fill(path);
+      ctx.clip(path);
+      ctx.strokeStyle = 'rgba(' + c + ',' + (.2 + .1 * far).toFixed(3) + ')'; ctx.lineWidth = Math.max(10, ts * .5); ctx.stroke(path);
+      ctx.strokeStyle = 'rgba(' + c + ',.42)'; ctx.lineWidth = Math.max(6, ts * .22); ctx.stroke(path);
+      ctx.strokeStyle = 'rgba(' + lite + ',.95)'; ctx.lineWidth = Math.max(3, ts * .075); ctx.stroke(path);
+      ctx.restore();
+    }
+  },
+
+  // ---------- eau animée (0.31.76) ----------
+  // Le fond laisse voir au travers de l'eau, davantage au large qu'au bord ; dessous passe la texture de l'océan, dont deux copies se
+  // balancent l'une contre l'autre : les crêtes montent et s'effacent. Deux recopies d'écran par image, rien de plus.
+  SEA_N: 28,
+  waterMask(F) {
+    const k = 2, w = Math.floor(F.MW / k), h = Math.floor(F.MH / k), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'), id = x.createImageData(w, h);
+    for (let j = 0, o = 3; j < h; j++) for (let i = 0; i < w; i++, o += 4) { const m = j * k * F.MW + i * k; id.data[o] = F.top[m] === 255 ? Math.round(34 + 136 * F.ocean[m] / 255) : 0; }
+    x.putImageData(id, 0, 0); return c;
+  },
+  still: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion:reduce)').matches,
+  // le choix du joueur ; à défaut, celui de son système (moins d'animations)
+  waterOn() { const v = typeof App !== 'undefined' ? App.prefs.water : null; return v == null ? !MapView.still : !!v; },
+  seaMoves(p) { return MapView.waterOn() && !!MapView.water[p] && !!Tex.get('ocean', p); },
+  // une des images du balancement, déjà à la taille de l'écran (le motif de l'océan couvre quatre cases) ; fabriquée à sa première utilisation
+  seaFrame(p, n, ts, dpr) {
+    const tex = Tex.get('ocean', p), S = Math.max(8, Math.round(tex.width / MapView.LT * ts * dpr)); let all = MapView._sea;
+    if (!all || all.p !== p || all.S !== S || all.tex !== tex) all = MapView._sea = { p, S, tex, f: [] };
+    let f = all.f[n];
+    if (!f) {
+      const N = tex.width, src = document.createElement('canvas'); src.width = src.height = N; const c = src.getContext('2d'), a = n / MapView.SEA_N * Math.PI * 2;
+      const lay = (dx, dy) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) c.drawImage(tex, Math.round(dx) + ox, Math.round(dy) + oy); };
+      lay(Math.cos(a) * 9, Math.sin(a) * 5); c.globalCompositeOperation = 'lighten'; lay(N * .37 - Math.cos(a + 1) * 11, N * .59 + Math.sin(a) * 7);
+      // vue de près, l'image garde ses 256 px et s'agrandit au dessin, sans lissage, comme le reste du sol
+      if (S >= N) f = src; else { f = document.createElement('canvas'); f.width = f.height = S; const g = f.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, S, S); }
+      all.f[n] = f;
+    }
+    return f;
+  },
+  drawSea(ctx, p, left, top, W, H, ts, dpr, now) {
+    const f = MapView.seaFrame(p, Math.floor(now / 150) % MapView.SEA_N, ts, dpr), S = Math.max(8, Math.round(f.width < Tex.get('ocean', p).width ? f.width : f.width / MapView.LT * ts * dpr));
+    const mod = v => ((v % S) + S) % S, cw = Math.ceil(W * dpr), ch = Math.ceil(H * dpr);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    for (let y = mod(Math.round(-top * ts * dpr)) - S; y < ch; y += S) for (let x = mod(Math.round(-left * ts * dpr)) - S; x < cw; x += S) ctx.drawImage(f, x, y, S, S);
+  },
+
+  // ---------- brouillard ----------
+  // une petite image (un pixel par case), agrandie avec lissage pour des bords doux, plus le noir plein des cases inexplorées ;
+  // peinte d'avance avec la même marge que le fond (0.31.76), refaite quand la vue du joueur change
+  drawFog(ctx, p, left, top, W, H, ts, dpr, ex, vis) {
+    const world = MapView.game.world, M = MapView.BASE_M, key = [p, ts, dpr, W, H].join(':'); let B = MapView._fog, dx = 0, dy = 0;
+    const fits = () => { if (!B || B.key !== key || B.game !== MapView.game) return false;
+      dx = ((left - B.left) % world.w + world.w * 1.5) % world.w - world.w / 2; dy = top - B.top; return Math.abs(dx * ts) <= M && Math.abs(dy * ts) <= M; };
+    // ce que la fenêtre peinte montre du monde : terres connues, terres en vue (les piles adverses qui bougent n'y changent rien)
+    const sig = B => { let h = 7; for (let y = B.y0; y <= B.y1; y++) for (let xx = B.x0; xx <= B.x1; xx++) { const i = y * world.w + World.wx(world, xx); h = (Math.imul(h, 31) + (ex[i] ? 1 : 0) + (vis[i] ? 2 : 0)) | 0; } return h; };
+    if (!fits() || sig(B) !== B.sig) {
+      const cv = B ? B.cv : document.createElement('canvas'), cw = Math.floor((W + 2 * M) * dpr), ch = Math.floor((H + 2 * M) * dpr);
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      B = MapView._fog = { cv, ctx: B ? B.ctx : cv.getContext('2d'), small: B ? B.small : document.createElement('canvas'), key, left, top, game: MapView.game };
+      const c = B.ctx, L = left - M / ts, T = top - M / ts, w2 = W + 2 * M, h2 = H + 2 * M, Ww = world.w, Hh = world.h;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w2, h2);
+      // tracée d'un seul tenant, sans découpe à la couture est-ouest du monde : le lissage y laissait une arête nette sur certaines cartes graphiques
+      const fx0 = Math.floor(L) - 2, fy0 = Math.floor(T) - 2, fw = Math.ceil(w2 / ts) + 5, fh = Math.ceil(h2 / ts) + 5, sm = B.small;
+      B.x0 = fx0; B.x1 = fx0 + fw; B.y0 = Math.max(0, fy0); B.y1 = Math.min(Hh - 1, fy0 + fh); B.sig = sig(B); sm.width = fw; sm.height = fh;
+      const sx = sm.getContext('2d'), img = sx.createImageData(fw, fh);
+      for (let j = 0; j < fh; j++) for (let k = 0; k < fw; k++) {
+        const yy = Math.max(0, Math.min(Hh - 1, fy0 + j)), i = yy * Ww + World.wx(world, fx0 + k), o = (j * fw + k) * 4;
+        img.data[o] = 5; img.data[o + 1] = 7; img.data[o + 2] = 12; img.data[o + 3] = !ex[i] ? 255 : !vis[i] ? 112 : 0;
+      }
+      sx.putImageData(img, 0, 0);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(sm, (fx0 - L) * ts, (fy0 - T) * ts, fw * ts, fh * ts);
+      // cases inexplorées : noyau noir plein (rien ne transparaît au-delà de la frange), par bandes
+      c.fillStyle = '#05070a';
+      for (let y = Math.max(0, fy0); y <= Math.min(Hh - 1, fy0 + fh); y++) {
+        let run = null;
+        for (let xx = fx0; xx <= fx0 + fw + 1; xx++) {
+          const x = World.wx(world, xx); let deep = xx <= fx0 + fw && !ex[y * Ww + x];
+          if (deep) for (const [ax, ay] of U.DIRS8) { const ny = y + ay; if (ny >= 0 && ny < Hh && ex[ny * Ww + World.wx(world, x + ax)]) { deep = false; break; } }
+          if (deep && run == null) run = xx; else if (!deep && run != null) { c.fillRect((run - L) * ts - .5, (y - T) * ts - .5, (xx - run) * ts + 1, ts + 1); run = null; }
         }
       }
+      dx = dy = 0;
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(B.cv, -Math.round((dx * ts + M) * dpr), -Math.round((dy * ts + M) * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  },
+
+  // ---------- rendu ----------
+  draw() {
+    const game = MapView.game; if (!game) return;
+    const ctx = MapView.ctx, dpr = MapView.dpr, W = innerWidth, H = innerHeight, ts = MapView.ts, p = MapView.plane;
+    const world = game.world;
+    MapView.ensureLayer(p);
+    if (MapView.visTurn !== MapView.visKey()) { MapView.vis = Move.visibility(game, MapView.pid); MapView.visTurn = MapView.visKey(); if (typeof App !== 'undefined' && App.recordIntel && !App.live) App.recordIntel(MapView.vis); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.imageSmoothingEnabled = false;
+    // la vue est calée sur les pixels de l'écran : le fond (peint d'avance) et ce qui bouge par-dessus tombent toujours au même endroit
+    const px = ts * dpr, left = Math.round((MapView.camX - W / 2 / ts) * px) / px, top = Math.round((MapView.camY - H / 2 / ts) * px) / px;
+    const x0 = Math.floor(left) - 1, x1 = Math.ceil(MapView.camX + W / 2 / ts) + 1;
+    const y0 = Math.max(0, Math.floor(top) - 1), y1 = Math.min(world.h - 1, Math.ceil(MapView.camY + H / 2 / ts) + 1);
+    const pl = game.players[MapView.pid];
+    const ex = pl.explored[p], vis = MapView.vis[p];
+    const pos = (x, y) => ({ x: (x - left) * ts, y: (y - top) * ts });
+    const now = performance.now();
+    MapView.drawBase(ctx, p, left, top, W, H, ts, dpr, ex, now);
+    ctx.lineCap = 'round';
     // colon sélectionné : zones des cités existantes et cases interdites
     const sv = typeof App !== 'undefined' && App.settlerView ? App.settlerView() : null;
     if (sv && sv.plane === p) MapView.drawSettlerZones(ctx, sv, pos, ts, x0, x1, y0, y1, ex);
     // nœuds liés : toute leur aura scintille aux couleurs du sorcier, comme dans l'original
     for (const s of game.sites) {
       if (s.plane !== p || s.type !== 'node' || s.owner < 0 || !game.players[s.owner]) continue;
-      MapView.drawAura(ctx, s, s.warped != null ? '#3c2c40' : game.players[s.owner].color, pos, ts, now, ex, W, H);   // perverti : l'aura s'éteint presque
+      MapView.drawAura(ctx, s, s.warped != null ? '#3c2c40' : MapView.colorOf(s.owner), pos, ts, now, ex, W, H);   // perverti : l'aura s'éteint presque
     }
     // les nœuds dévorés : une tache de cendre éteinte
     for (const s of game.sites) {
@@ -608,7 +797,7 @@ const MapView = {
       const kc = Game.knownCleared(pl, s);   // ce que le joueur sait du lieu, pas son état réel
       if (s.type === 'tomb' && !kc) { const g = ctx.createRadialGradient(P.x + ts / 2, P.y + ts * .6, 0, P.x + ts / 2, P.y + ts * .6, ts * .8); g.addColorStop(0, 'rgba(150,90,220,.55)'); g.addColorStop(1, 'rgba(150,90,220,0)'); ctx.fillStyle = g; ctx.fillRect(P.x - ts * .3, P.y - ts * .2, ts * 1.6, ts * 1.6); }
       if (kc && s.type !== 'tower') ctx.globalAlpha = .55;
-      if (Sprites.hasHD(key)) Sprites.drawFoot(ctx, Sprites.planeKey(key, p), P.x + ts / 2, P.y + ts * 1.02, ts * 1.12);
+      if (Sprites.hasHD(key)) { const k2 = Sprites.planeKey(key, p); if (p === 1) MapView.rim(ctx, k2, P.x + ts / 2, P.y + ts * 1.02, ts * 1.12); Sprites.drawFoot(ctx, k2, P.x + ts / 2, P.y + ts * 1.02, ts * 1.12); }
       else Sprites.draw(ctx, key, P.x + ts * .08, P.y + ts * .02, ts * .84, ts * .84);
       ctx.globalAlpha = 1;
       if (s.type === 'tower' && kc) { ctx.fillStyle = 'rgba(180,140,255,.25)'; ctx.beginPath(); ctx.arc(P.x + ts / 2, P.y + ts / 2, ts * .55, 0, 7); ctx.fill(); }
@@ -623,6 +812,7 @@ const MapView = {
       MapView.drawCache(ctx, cc, P.x, P.y, ts, now);
     }
     // cités
+    MapView._far = [];
     for (const c of Object.values(game.cities)) {
       if (c.plane !== p || !ex[c.y * world.w + c.x]) continue;
       const P = pos(c.x + MapView.wrapNear(c.x), c.y);
@@ -650,39 +840,8 @@ const MapView = {
       const walking = MapView.anim && MapView.anim.ids.includes(u0.id) && now - MapView.anim.t0 < MapView.anim.dur + 60;
       MapView.drawUnit(ctx, u0, units.length, P.x, P.y, ts, !!city, MapView.sel && MapView.sel.tileKey === p + ':' + k, walking ? now - MapView.anim.walk0 : null, units.some(x => x.stasis));
     }
-    // brouillard : une petite image (un pixel par case) de la fenêtre visible, agrandie avec lissage, pour des bords doux.
-    // Tracée d'un seul tenant, sans découpe : découpée à la couture est-ouest du monde, elle y laissait une arête nette
-    // (le lissage ne franchit pas le bord d'une découpe sur certaines cartes graphiques).
-    {
-      const fx0 = x0 - 1, fy0 = Math.floor(top) - 2, fw = x1 - x0 + 3, fh = Math.ceil(H / ts) + 5;
-      const key = [MapView.visTurn, p, MapView.exploredCount(ex), fx0, fy0, fw, fh].join(':');
-      if (MapView._fogKey !== key) {
-        const Ww = world.w, Hh = world.h;
-        const fc = MapView._fogC || (MapView._fogC = document.createElement('canvas'));
-        fc.width = fw; fc.height = fh;
-        const fctx = fc.getContext('2d'), img = fctx.createImageData(fw, fh);
-        for (let j = 0; j < fh; j++) for (let k = 0; k < fw; k++) {
-          const yy = Math.max(0, Math.min(Hh - 1, fy0 + j)), i = yy * Ww + World.wx(world, fx0 + k), o = (j * fw + k) * 4;
-          img.data[o] = 5; img.data[o + 1] = 7; img.data[o + 2] = 12;
-          img.data[o + 3] = !ex[i] ? 255 : !vis[i] ? 112 : 0;
-        }
-        fctx.putImageData(img, 0, 0);
-        MapView._fogKey = key;
-      }
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(MapView._fogC, (fx0 - left) * ts, (fy0 - top) * ts, fw * ts, fh * ts);
-      ctx.imageSmoothingEnabled = false;
-      // cases inexplorées : noyau noir plein (rien ne transparaît au-delà de la frange)
-      ctx.fillStyle = '#05070a';
-      for (let y = y0; y <= y1; y++) for (let xx = x0; xx <= x1; xx++) {
-        const x = World.wx(world, xx), i = y * world.w + x;
-        if (ex[i]) continue;
-        let edge = false;
-        for (const [dx, dy] of U.DIRS8) { const ny = y + dy; if (ny < 0 || ny >= world.h) continue; if (ex[ny * world.w + World.wx(world, x + dx)]) { edge = true; break; } }
-        const P = pos(xx, y);
-        if (!edge) ctx.fillRect(P.x - .5, P.y - .5, ts + 1, ts + 1);
-      }
-    }
+    MapView.drawFog(ctx, p, left, top, W, H, ts, dpr, ex, vis);
+    MapView.drawFarLabels(ctx, ts);
     if (sv && sv.plane === p) { MapView.drawSettlerHover(ctx, sv, pos, ts, ex); MapView.drawSettlerSites(ctx, sv, pos, ts, now); }
     // nœuds magiques : halo qui respire et étincelles, par-dessus le brouillard pour rester repérables
     for (const s of game.sites) {
@@ -1212,7 +1371,6 @@ const MapView = {
       ctx.restore();
     });
   },
-  exploredCount(ex) { let n = 0; for (let i = 0; i < ex.length; i += 7) n += ex[i] ? 1 : 0; return n + ':' + ex.length; },
   visKey() { const g = MapView.game; return g.turn * 100000 + Object.keys(g.units).length * 7 + (MapView._visBump || 0); },
   bumpVis() { MapView._visBump = (MapView._visBump || 0) + 1; },
   wrapNear(x) { const w = MapView.game.world.w; let d = x - MapView.camX; if (d > w / 2) return -w; if (d < -w / 2) return w; return 0; },
@@ -1226,6 +1384,22 @@ const MapView = {
       if (ships.length && units.some(u => { const s = Units.stats(g, u); return !s.sailing && !s.flying && !s.swimming && !s.ab.waterWalking; })) return U.max(ships, u => Units.strength(g, u));
     }
     return U.max(units, u => (u.riteDemon ? 3000 : 0) + (u.nemesis ? 2000 : 0) + (u.hero ? 1000 : 0) + Units.strength(g, u) * (Units.isSettler(u) ? 0.1 : 1));
+  },
+  // (0.31.76) une figurine déjà réduite à sa taille d'écran, et ternie si elle a fini son tour : le filtre et le lissage ne se paient
+  // qu'une fois par image d'animation (avec cent piles au repos, ils prenaient les deux tiers du dessin de la carte)
+  figure(ctx, look, anim, act, i, cx, foot, sz, flip, spent, u) {
+    const dpr = MapView.dpr || 1, S = Math.round(sz * dpr), key = [anim ? look : Sprites.unitKey(u), anim ? act + i : '', S, flip ? 1 : 0, spent ? 1 : 0].join('|');
+    let C = MapView._figs; if (!C || C.px > 12e6 || C.img !== Anim.img) { C = MapView._figs = new Map(); C.img = Anim.img; C.px = 0; }
+    let f = C.get(key);
+    if (!f) {
+      const m = anim ? Anim.meta[Anim.key(look)] : null, k = S / 128, w = Math.ceil(m ? m.w * k : S) + 4, h = Math.ceil(m ? m.h * k : S) + 4, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const c = cv.getContext('2d'); if (spent) c.filter = 'saturate(.35) brightness(.75)';
+      if (flip) { c.translate(w / 2, 0); c.scale(-1, 1); c.translate(-w / 2, 0); }
+      if (m) { const [sx, sy] = m.f[Anim.ROW[act] * 4 + i]; c.imageSmoothingEnabled = k < 1; c.imageSmoothingQuality = 'high'; c.drawImage(Anim.img[m.p || 0], sx, sy, m.w, m.h, (w - m.w * k) / 2, h - 2 - m.h * k, m.w * k, m.h * k); }
+      else Sprites.drawFoot(c, Sprites.unitKey(u), w / 2, h - 2, S);
+      C.set(key, f = cv); C.px += w * h;
+    }
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(f, Math.round(cx * dpr - f.width / 2) / dpr, Math.round(foot * dpr - f.height + 2) / dpr, f.width / dpr, f.height / dpr);
   },
   drawUnit(ctx, u, n, x, y, ts, inCity, selected, walkT, frozen) {
     const game = MapView.game;
@@ -1246,15 +1420,14 @@ const MapView = {
         ctx.beginPath(); ctx.ellipse(cx, base, rx * 1.25, ry * 1.3, 0, 0, 7); ctx.stroke();
       }
       const spent = u.moves <= 0 && u.owner === MapView.pid;
-      if (spent) ctx.filter = 'saturate(.35) brightness(.75)';
       // figurine animée (repos en boucle, marche pendant un déplacement) ou fixe ; tournée vers la droite après un pas vers l'est
-      const flip = MapView.face[u.id] === 1;
-      // armes magiques : la figurine luit
-      const grgb = UI.weaponGlow(game, u), glow = grgb ? { rgb: grgb, alpha: 1.25 + .3 * Math.sin(performance.now() / 520 + u.id) } : null;
-      if (Anim.has(Sprites.lookOf(u))) Anim.draw(ctx, Sprites.lookOf(u), walkT != null ? 'walk' : 'idle', walkT != null ? walkT : performance.now() + u.id * 397, cx, base + ry * .35, sz, flip, glow);
-      else if (flip) { ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); Sprites.drawFoot(ctx, Sprites.unitKey(u), cx, base + ry * .35, sz, glow); ctx.restore(); }
-      else Sprites.drawFoot(ctx, Sprites.unitKey(u), cx, base + ry * .35, sz, glow);
-      ctx.filter = 'none';
+      const flip = MapView.face[u.id] === 1, look = Sprites.lookOf(u), anim = Anim.has(look), act = walkT != null ? 'walk' : 'idle', at = walkT != null ? walkT : performance.now() + u.id * 397, foot = base + ry * .35;
+      // armes magiques : la figurine luit (pas celle qui a fini son tour, déjà ternie)
+      const grgb = spent ? null : UI.weaponGlow(game, u), glow = grgb ? { rgb: grgb, alpha: 1.25 + .3 * Math.sin(performance.now() / 520 + u.id) } : null;
+      if (!glow) MapView.figure(ctx, look, anim, act, anim ? Anim.frame(act, at) : 0, cx, foot, sz, flip, spent, u);
+      else if (anim) Anim.draw(ctx, look, act, at, cx, foot, sz, flip, glow);
+      else if (flip) { ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); Sprites.drawFoot(ctx, Sprites.unitKey(u), cx, foot, sz, glow); ctx.restore(); }
+      else Sprites.drawFoot(ctx, Sprites.unitKey(u), cx, foot, sz, glow);
       // troupes d'un autre sorcier (ou pillards, monstres) : un fanion à ses couleurs, pour ne pas les confondre avec les vôtres
       if (u.owner !== MapView.pid && ts >= 20) {
         const px = cx - rx * .95, top = base - sz * .95, ph = sz * .42, fw = Math.max(8, ts * .26), fh = Math.max(6, ts * .17);
@@ -1315,8 +1488,7 @@ const MapView = {
   },
   drawCity(ctx, c, x, y, ts) {
     const game = MapView.game;
-    const pl = game.players[c.owner];
-    const col = pl ? pl.color : '#9a9a9a';
+    const col = MapView.colorOf(c.owner);
     const N = Cities.citizens(c);
     if (Sprites.hasHD('city:1')) {
       const tier = N < 1 ? 0 : N <= 4 ? 1 : N <= 8 ? 2 : N <= 12 ? 3 : N <= 16 ? 4 : 5;
@@ -1324,15 +1496,18 @@ const MapView = {
       // sol de la cité aux couleurs du propriétaire
       ctx.fillStyle = col + '40'; ctx.beginPath(); ctx.ellipse(x + ts / 2, y + ts * .78, sz * .44, sz * .2, 0, 0, 7); ctx.fill();
       // la tour du sorcier se dresse derrière la ville
-      if (c.fortress) Sprites.drawFoot(ctx, 'city:fortress', x + ts * .74, y + ts * .62, ts * .95);
+      const rim = c.plane === 1 ? (k, cx, b, z) => MapView.rim(ctx, k, cx, b, z) : () => {};
+      if (c.fortress) { rim('city:fortress', x + ts * .74, y + ts * .62, ts * .95); Sprites.drawFoot(ctx, 'city:fortress', x + ts * .74, y + ts * .62, ts * .95); }
       // la cité de son peuple quand elle est dessinée (sinon la cité commune) ; sa muraille l'entoure : moitié arrière avant les maisons, moitié avant après
       const rk = 'city:' + c.race + ':', own = Sprites.hasHD(rk + tier), wk = own && Sprites.hasHD(rk + 'walls') ? rk + 'walls' : 'city:walls';
       const walls = c.buildings.cityWalls || Cities.hasEnch(c, 'wall_of_stone'), wsz = sz * (own ? 1.18 : 1.08), wy = y + ts * 1.06;
       const half = front => { ctx.save(); ctx.beginPath(); ctx.rect(x - wsz, front ? wy - wsz * .42 : wy - wsz * 1.2, wsz * 3, front ? wsz : wsz * .78); ctx.clip(); Sprites.drawFoot(ctx, wk, x + ts / 2, wy, wsz); ctx.restore(); };
+      if (walls) rim(wk, x + ts / 2, wy, wsz); else rim(own ? rk + tier : 'city:' + tier, x + ts / 2, y + ts * 1.0, sz);
       if (walls) own ? half(false) : Sprites.drawFoot(ctx, wk, x + ts / 2, wy, wsz);
       Sprites.drawFoot(ctx, own ? rk + tier : 'city:' + tier, x + ts / 2, y + ts * 1.0, sz);
       if (walls && own) half(true);
-      MapView.cityLabel(ctx, c, x, y + ts * .06, ts, col, N);
+      // vu de loin, les noms se posent en une passe à part, sans se chevaucher (drawFarLabels)
+      if (ts <= MapView.FAR) MapView._far.push({ c, x, y, col, N }); else MapView.cityLabel(ctx, c, x, y + ts * .06, ts, col, N);
       return;
     }
     const houses = Math.min(9, 2 + Math.floor(N / 2));
@@ -1357,6 +1532,69 @@ const MapView = {
     }
     MapView.cityLabel(ctx, c, x, y, ts, col, N);
   },
+  // ---------- blasons et vue de loin (0.31.76) ----------
+  FAR: 46, _far: [],
+  // les armes d'un sorcier : un écu à sa couleur, son emblème ; un rival encore inconnu n'a qu'un écu gris et un point d'interrogation
+  shield(ctx, owner, x, y, h, cap) {
+    const g = MapView.game, pl = g.players[owner], known = !!pl && (owner === MapView.pid || Players.knows(g, MapView.pid, owner)), dpr = MapView.dpr || 1, H = Math.round(h * dpr);
+    const key = (pl ? known ? 'w' + pl.portrait + pl.color : '?' : 'n') + ':' + H + (cap ? '*' : ''), cache = MapView._shields || (MapView._shields = new Map());
+    let cv = cache.get(key);
+    if (!cv) {
+      const W = Math.round(H * .94), k = H / 40, w = W / k; cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); c.scale(k, k);
+      const col = hexToRgb(MapView.colorOf(owner)), mix = (t, a) => 'rgb(' + col.map(v => Math.round(v + (t - v) * a)).join(',') + ')';
+      const shape = i => { c.beginPath(); c.moveTo(i, i + 1); c.lineTo(w - i, i + 1); c.lineTo(w - i, 21); c.quadraticCurveTo(w - i, 33 - i * .4, w / 2, 39.5 - i * 1.15); c.quadraticCurveTo(i, 33 - i * .4, i, 21); c.closePath(); };
+      shape(.5); c.fillStyle = '#0b0c10'; c.fill();
+      shape(1.8); c.fillStyle = cap ? '#f0c65a' : known ? '#c9a24c' : '#8d8a80'; c.fill();
+      shape(4); const gr = c.createLinearGradient(0, 4, 0, 38); gr.addColorStop(0, mix(0, .12)); gr.addColorStop(1, mix(0, .5)); c.fillStyle = gr; c.fill();
+      const em = known ? 'emblem:' + pl.portrait : pl ? null : 'emblem:14';
+      if (em && Sprites.hasHD(em)) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; Sprites.draw(c, em, w / 2 - 15, 4.5, 30, 30); }
+      else { c.fillStyle = '#ece8de'; c.font = '700 23px Palatino Linotype, Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', w / 2, 19); }
+      cache.set(key, cv);
+    }
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(cv, Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr, cv.width / dpr, cv.height / dpr);
+    return cv.width / dpr;
+  },
+  // vue de loin : écus et noms à taille constante, posés par ordre d'importance (vos cités et les capitales, puis les plus peuplées) ;
+  // un nom qui en couvrirait un autre s'efface, l'écu reste
+  drawFarLabels(ctx, ts) {
+    const L = MapView._far; if (!L.length) return;
+    const pid = MapView.pid, rank = e => (e.c.fortress ? 1000 : 0) + (e.c.owner === pid ? 500 : 0) + e.N;
+    L.sort((a, b) => rank(b) - rank(a) || a.c.id - b.c.id);
+    const taken = [], hit = b => taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
+    const items = [], far = fs => '600 ' + fs + 'px ' + 'Palatino Linotype, Georgia, serif';
+    for (const e of L) {
+      const cap = !!e.c.fortress, h = cap ? 27 : 21, w = h * .94, fs = cap ? 14 : 12.5;
+      ctx.font = far(fs);
+      const nw = ctx.measureText(e.c.name).width, num = ' ' + e.N, tw = nw + ctx.measureText(num).width, cx = e.x + ts / 2, full = w + 3 + tw;
+      let at = null;
+      for (const y of [e.y + ts * 1.02, e.y - h - ts * .25]) { const b = [cx - full / 2 - 2, y - 1, cx + full / 2 + 2, y + h + 1]; if (!hit(b)) { at = { x: b[0] + 2, y, name: true }; taken.push(b); break; } }
+      if (!at) { const y = e.y + ts * .95; at = { x: cx - w / 2, y }; taken.push([at.x, y, at.x + w, y + h]); }
+      items.push({ e, at, h, w, fs, nw, num, cap });
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    for (const it of items.reverse()) {
+      const { e, at, h, w, fs, cap } = it; MapView.shield(ctx, e.c.owner, at.x, at.y, h, cap);
+      if (!at.name) continue;
+      ctx.font = far(fs);
+      const tx = at.x + w + 3, ty = at.y + h / 2 + fs * .36;
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(8,9,14,.88)'; ctx.strokeText(e.c.name, tx, ty); ctx.strokeText(it.num, tx + it.nw, ty);
+      ctx.fillStyle = cap ? '#ffe9a8' : '#f4eedd'; ctx.fillText(e.c.name, tx, ty); ctx.fillStyle = '#e6b450'; ctx.fillText(it.num, tx + it.nw, ty);
+    }
+  },
+  // liseré clair autour d'un sprite, tiré de sa silhouette : le relief sombre du Miroir ne l'avale plus, surtout vu de loin
+  rim(ctx, key, cx, bottom, size) {
+    const k = Sprites.resolve(key), r = k && Sprites.hdMap[k]; if (!r) return;
+    const far = MapView.far(MapView.ts), px = (1.1 + .5 * far) * r[2] / size, d = Math.max(1, Math.round(px)), id = k + '|' + d, cache = MapView._rims || (MapView._rims = new Map());
+    let cv = cache.get(id);
+    if (!cv) {
+      cv = document.createElement('canvas'); cv.width = r[2] + 2 * d; cv.height = r[3] + 2 * d; const c = cv.getContext('2d');
+      for (let a = 0; a < 12; a++) c.drawImage(Sprites.img4(k), r[0], r[1], r[2], r[3], d + Math.round(Math.cos(a * Math.PI / 6) * d), d + Math.round(Math.sin(a * Math.PI / 6) * d), r[2], r[3]);
+      c.globalCompositeOperation = 'source-in'; c.fillStyle = '#f1e9ff'; c.fillRect(0, 0, cv.width, cv.height);
+      cache.set(id, cv);
+    }
+    const m = d * size / r[2], a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (.6 + .35 * far); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(cv, cx - size / 2 - m, bottom - size - m, size + 2 * m, size + 2 * m); ctx.globalAlpha = a0; ctx.imageSmoothingEnabled = false;
+  },
   cityLabel(ctx, c, x, y, ts, col, N) {
     const fs = Math.max(10, Math.min(15, ts * .28));
     ctx.font = '600 ' + fs + 'px ' + 'Palatino Linotype, Georgia, serif';
@@ -1366,14 +1604,16 @@ const MapView = {
     // le cercle d'invocation, quand vous l'avez déplacé hors de la capitale : un anneau violet
     const pl = MapView.game.players[c.owner];
     const circle = !cap && c.owner === MapView.pid && pl && pl.summonCity === c.id, ring = circle ? fs : 0;
-    const tw = ctx.measureText(label).width + 10 + star + ring;
+    // les armes du sorcier devant le nom de sa cité
+    const arms = fs + 7;
+    const tw = ctx.measureText(label).width + 8 + arms + star + ring;
     const lx = x + ts / 2 - tw / 2, ly = y + ts + 1;
     ctx.fillStyle = 'rgba(8,10,14,.85)'; ctx.fillRect(lx, ly, tw, fs + 5);
     if (cap) { ctx.strokeStyle = '#e6b450'; ctx.lineWidth = 1.2; ctx.strokeRect(lx + .5, ly + .5, tw - 1, fs + 4); }
-    ctx.fillStyle = col; ctx.fillRect(lx, ly, 3, fs + 5);
-    if (cap) MapView.star(ctx, lx + 6 + star / 2 - 1, ly + (fs + 5) / 2, fs * .52);
-    if (circle) { ctx.strokeStyle = '#c48cff'; ctx.lineWidth = Math.max(1.5, fs * .16); ctx.beginPath(); ctx.arc(lx + 6 + fs * .4, ly + (fs + 5) / 2, fs * .3, 0, 7); ctx.stroke(); }
-    const tx = lx + 6 + star + ring;
+    MapView.shield(ctx, c.owner, lx - 1, ly - 2, fs + 9, cap);
+    if (cap) MapView.star(ctx, lx + arms + 3 + star / 2 - 1, ly + (fs + 5) / 2, fs * .52);
+    if (circle) { ctx.strokeStyle = '#c48cff'; ctx.lineWidth = Math.max(1.5, fs * .16); ctx.beginPath(); ctx.arc(lx + arms + 3 + fs * .4, ly + (fs + 5) / 2, fs * .3, 0, 7); ctx.stroke(); }
+    const tx = lx + arms + 3 + star + ring;
     ctx.fillStyle = cap ? '#ffe9a8' : '#f0e8d4'; ctx.textAlign = 'left'; ctx.fillText(c.name, tx, ly + fs);
     ctx.fillStyle = '#e6b450'; ctx.fillText(N, tx + ctx.measureText(c.name + '  ').width, ly + fs);
     if (c.owner === MapView.pid && ts >= 22) MapView.cityStatus(ctx, c, lx, ly + fs + 5, tw, fs);
@@ -1495,17 +1735,25 @@ const MapView = {
       const key = 'min:' + m; if (!Sprites.hasHD(key)) continue;
       if (Cities.at(game, p, x, y) || World.get(world, p, 'site', x, y) >= 0) continue;
       const P = pos(xx, y), cx = P.x + ts * .5, by = P.y + ts * .92, c = glow[m] || '255,255,255';
-      const g = ctx.createRadialGradient(cx, by - ts * .16, 0, cx, by - ts * .16, ts * .42);
-      g.addColorStop(0, 'rgba(' + c + ',.55)'); g.addColorStop(1, 'rgba(' + c + ',0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, by - ts * .16, ts * .42, ts * .3, 0, 0, 7); ctx.fill();
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(MapView.halo(c, .55, 0, 0), cx - ts * .42, by - ts * .5, ts * .84, ts * .68);
       Sprites.drawFoot(ctx, Sprites.planeKey(key, p), cx, by, ts * .7);
     }
+  },
+  // halo rond peint une fois par couleur (un dégradé recalculé à chaque case et à chaque image coûtait le tiers du dessin) : a au centre, m à mi-chemin
+  halo(rgb, a, m, at) {
+    const key = rgb + '|' + a + '|' + m + '|' + at, H = MapView._halos || (MapView._halos = new Map()); let c = H.get(key);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); if (m) g.addColorStop(at, 'rgba(' + rgb + ',' + m + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64); H.set(key, c);
+    }
+    return c;
   },
   // aura d'un nœud lié : un voile léger et des étincelles qui s'allument et s'éteignent sur chaque case
   drawAura(ctx, s, col, pos, ts, now, ex, W, H) {
     const world = MapView.game.world, c = hexToRgb(col), t = now / 1000;
     // couleur éclaircie : un bleu sombre doit rester visible sur l'herbe
-    const lite = c.map(v => Math.round(v + (255 - v) * .35)).join(','), rgb = c.join(',');
+    const lite = c.map(v => Math.round(v + (255 - v) * .35)).join(','), rgb = c.join(','), veil = MapView.halo(rgb, .42, .2, .6), spark = MapView.halo(rgb, .85, 0, 0);
     ctx.save();
     for (const [ax, ay] of Game.aura(MapView.game, s)) {
       if (!ex[ay * world.w + ax]) continue;
@@ -1513,9 +1761,7 @@ const MapView = {
       if (P.x < -ts || P.x > W + ts || P.y < -ts || P.y > H + ts) continue;
       const cx = P.x + ts / 2, cy = P.y + ts / 2;
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1;
-      const g = ctx.createRadialGradient(cx, cy, ts * .05, cx, cy, ts * .8); // voile
-      g.addColorStop(0, 'rgba(' + rgb + ',.42)'); g.addColorStop(.6, 'rgba(' + rgb + ',.2)'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
-      ctx.fillStyle = g; ctx.fillRect(P.x - ts * .3, P.y - ts * .3, ts * 1.6, ts * 1.6);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(veil, cx - ts * .8, cy - ts * .8, ts * 1.6, ts * 1.6);
       for (let i = 0; i < 6; i++) {
         const hsh = Math.abs(Math.imul(ax * 92821 + ay * 68917 + i * 1237 + s.id * 31, 2654435761)) >>> 0;
         const fx = .1 + (hsh % 997) / 997 * .8, fy = .1 + ((hsh >>> 10) % 991) / 991 * .8;
@@ -1525,9 +1771,7 @@ const MapView = {
         if (k <= 0) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = .6; ctx.fillStyle = 'rgb(' + lite + ')'; ctx.fillRect(px - 1, py - 1, 2, 2); continue; } // braise entre deux éclats
         const al = k * k, r = Math.max(1.6, ts * .07) * (.55 + .45 * al);
         ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al;
-        const hg = ctx.createRadialGradient(px, py, 0, px, py, r * 3.2);
-        hg.addColorStop(0, 'rgba(' + rgb + ',.85)'); hg.addColorStop(1, 'rgba(' + rgb + ',0)');
-        ctx.fillStyle = hg; ctx.fillRect(px - r * 3.2, py - r * 3.2, r * 6.4, r * 6.4);
+        ctx.drawImage(spark, px - r * 3.2, py - r * 3.2, r * 6.4, r * 6.4);
         ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgb(' + lite + ')';
         ctx.beginPath(); ctx.moveTo(px, py - r * 2); ctx.quadraticCurveTo(px, py, px + r * 2, py); ctx.quadraticCurveTo(px, py, px, py + r * 2); ctx.quadraticCurveTo(px, py, px - r * 2, py); ctx.quadraticCurveTo(px, py, px, py - r * 2); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, r * .45, 0, 7); ctx.fill();
@@ -1900,7 +2144,7 @@ const MapView = {
     const ctx = cv.getContext('2d');
     const s = cv.width / world.w;
     const img = ctx.createImageData(world.w, world.h);
-    const pl = game.players[MapView.pid], ex = pl.explored[p];
+    const pl = game.players[MapView.pid], ex = pl.explored[p], pcol = [];
     const col = { [T.OCEAN]: [28, 58, 102], [T.LAKE]: [40, 90, 150], [T.GRASS]: [74, 122, 52], [T.FOREST]: [36, 86, 40], [T.HILLS]: [110, 112, 64], [T.MOUNTAIN]: [140, 134, 124], [T.DESERT]: [196, 170, 110], [T.SWAMP]: [64, 82, 60], [T.TUNDRA]: [200, 208, 214], [T.RIVER]: [60, 120, 170], [T.SNODE]: [110, 170, 255], [T.NNODE]: [120, 255, 140], [T.CNODE]: [255, 90, 40], [T.VOLCANO]: [200, 70, 40] };
     // le Miroir : sa propre palette (froide), quand il a ses propres sols
     if (p === 1 && Sprites.hasMirror()) Object.assign(col, { [T.OCEAN]: [20, 18, 56], [T.LAKE]: [30, 44, 104], [T.GRASS]: [52, 104, 112], [T.FOREST]: [58, 38, 96], [T.HILLS]: [78, 92, 122], [T.MOUNTAIN]: [104, 96, 138], [T.DESERT]: [184, 168, 206], [T.SWAMP]: [40, 62, 78], [T.TUNDRA]: [196, 214, 240], [T.RIVER]: [70, 200, 210], [T.VOLCANO]: [190, 50, 150] });
@@ -1910,13 +2154,13 @@ const MapView = {
       let c = col[world.planes[p].terr[i]] || [80, 80, 80];
       if (World.isWater(world.planes[p].terr[i]) && World.isShore(world, p, x, y)) c = p === 1 && Sprites.hasMirror() ? [36, 70, 130] : [44, 88, 140];
       const own = world.planes[p].owner[i];
-      if (own >= 0 && game.players[own]) { const pc = hexToRgb(game.players[own].color); c = [c[0] * .55 + pc[0] * .45, c[1] * .55 + pc[1] * .45, c[2] * .55 + pc[2] * .45]; }
+      if (own >= 0 && game.players[own]) { const pc = pcol[own] || (pcol[own] = hexToRgb(MapView.colorOf(own))); c = [c[0] * .55 + pc[0] * .45, c[1] * .55 + pc[1] * .45, c[2] * .55 + pc[2] * .45]; }
       img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
     }
     const tmp = document.createElement('canvas'); tmp.width = world.w; tmp.height = world.h; tmp.getContext('2d').putImageData(img, 0, 0);
     ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.drawImage(tmp, 0, 0, cv.width, cv.height);
-    for (const c of Object.values(game.cities)) if (c.plane === p && ex[c.y * world.w + c.x]) { ctx.fillStyle = game.players[c.owner] ? game.players[c.owner].color : '#bbb'; ctx.fillRect(c.x * s - 1, c.y * s - 1, s + 2, s + 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = .8; ctx.strokeRect(c.x * s - 1, c.y * s - 1, s + 2, s + 2); }
+    for (const c of Object.values(game.cities)) if (c.plane === p && ex[c.y * world.w + c.x]) { ctx.fillStyle = game.players[c.owner] ? MapView.colorOf(c.owner) : '#bbb'; ctx.fillRect(c.x * s - 1, c.y * s - 1, s + 2, s + 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = .8; ctx.strokeRect(c.x * s - 1, c.y * s - 1, s + 2, s + 2); }
     // les capitales : une étoile d'or par-dessus la couleur du sorcier
     for (const c of Object.values(game.cities)) if (c.fortress && c.plane === p && ex[c.y * world.w + c.x]) MapView.star(ctx, c.x * s + s / 2, c.y * s + s / 2, Math.max(3.2, s * 1.5));
     // failles, sanctuaires, Brèche

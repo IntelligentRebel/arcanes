@@ -152,8 +152,9 @@ const UI = {
   moveTip(e) { const t = $('#tooltip'); const w = t.offsetWidth, hh = t.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 6) x = e.clientX - w - 10; if (y + hh > innerHeight - 6) y = e.clientY - hh - 10; t.style.left = x + 'px'; t.style.top = y + 'px'; },
   hideTip() { $('#tooltip').style.display = 'none'; UI.tipOwner = null; },
 
-  setBusy(text) {
-    const b = $('#busy');
+  // live : la carte reste visible et se parcourt (le tour des rivaux) ; seuls les ordres attendent
+  setBusy(text, live) {
+    const b = $('#busy'); b.classList.toggle('live', !!(text && live)); document.body.classList.toggle('rivals', !!(text && live));
     if (!text) { b.hidden = true; UI.busy = false; return; }
     // pendant une bataille (attaque subie au tour des sorciers rivaux), le voile reste caché : il reviendra après
     b.hidden = !!(typeof CombatView !== 'undefined' && CombatView.active); UI.busy = true;

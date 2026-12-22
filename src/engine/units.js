@@ -72,7 +72,7 @@ const Units = {
       summoned: d.race === 'fantastic', status: '', path: null, hero: null, born: game.turn,
     };
     if (extra) Object.assign(u, extra);
-    game.units[u.id] = u;
+    game.units[u.id] = u, Units._v++;
     u.moves = Units.maxMoves(game, u);
     return u;
   },
@@ -80,7 +80,7 @@ const Units = {
   // forever : le héros quitte le monde pour de bon (livré à un pacte), il ne rejoint pas les héros tombés
   remove(game, u, opts) {
     const ship = game.units[u.id] && !(opts && opts.drowned) && World.isWaterAt(game.world, u.plane, u.x, u.y) && (s0 => s0.sailing || (s0.flying && Move.capacity(u)) || s0.ab.windWalking)(Units.stats(game, u));   // qui portait la pile
-    delete game.units[u.id];
+    delete game.units[u.id], Units._v++;
     if (ship) Game.drownStranded(game, u.plane, u.x, u.y);   // un navire qui disparaît en mer emporte ceux qu'il portait
     const pl = game.players[u.owner];
     // l'avatar qui regagne sa tour garde son expérience, ses talents et ses objets pour la prochaine descente
@@ -96,13 +96,27 @@ const Units = {
     }
   },
 
-  // (Object.values : même ordre que for…in sur les unités, en plus rapide)
+  // Les unités d'une case. Pendant le tour des sorciers rivaux (Units.indexed), un index par case : le balayage de toutes les
+  // unités y prenait un sixième du temps. Toute création, disparition ou déplacement d'unité dans le moteur fait monter Units._v,
+  // et l'index se refait à la lecture suivante. Ailleurs (interface, outils, tests), le balayage : rien ne peut y être périmé.
+  _v: 0, _on: 0, _ig: null, _iv: -1, _ix: null, CHECK: false,
   at(game, plane, x, y) {
-    // (performance) boucle indicée, x comparé d'abord (le plus sélectif) : mêmes unités, dans le même ordre
+    if (!Units._on) return Units.scanAt(game, plane, x, y);
+    if (Units._ig !== game.units || Units._iv !== Units._v) {
+      const m = Units._ix = new Map(), us = Object.values(game.units); Units._ig = game.units; Units._iv = Units._v;
+      for (let i = 0; i < us.length; i++) { const u = us[i], k = u.plane * 1e6 + u.y * 1000 + u.x, l = m.get(k); if (l) l.push(u); else m.set(k, [u]); }
+    }
+    const l = Units._ix.get(plane * 1e6 + y * 1000 + x), out = l ? l.slice() : [];
+    if (Units.CHECK) { const ref = Units.scanAt(game, plane, x, y); if (ref.length !== out.length || ref.some((u, i) => u !== out[i])) throw new Error('index des unités périmé en ' + [plane, x, y]); }
+    return out;
+  },
+  // boucle indicée, x comparé d'abord (le plus sélectif) ; Object.values : même ordre que for…in
+  scanAt(game, plane, x, y) {
     const out = [], us = Object.values(game.units);
     for (let i = 0; i < us.length; i++) { const u = us[i]; if (u.x === x && u.y === y && u.plane === plane) out.push(u); }
     return out;
   },
+  async indexed(fn) { Units._v++; Cities._v++; Units._on++; try { return await fn(); } finally { Units._on--; Units._v++; Cities._v++; } },
 
   // ------- niveaux -------
   levelIndex(game, u) {

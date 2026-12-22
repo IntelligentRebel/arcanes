@@ -812,6 +812,8 @@ const Panels = {
       row('Batailles automatiques : ' + AUTO_SPEED_WORDS[cur], 'Le rythme des batailles résolues automatiquement sous vos yeux', () => { const L = CombatView.AUTO_SPEEDS; App.setPref('autoSpeed', L[(L.indexOf(cur) + 1) % L.length]); again(); }); }
     { const BD = ['dim', 'light', 'blur'], BD_WORDS = { dim: 'net, assombri', light: 'net, à peine assombri', blur: 'flou, assombri' }, cur = BD.includes(App.prefs.backdrop) ? App.prefs.backdrop : 'dim';
       row('Fond des fenêtres : ' + BD_WORDS[cur], 'Ce qu\'on voit de la carte derrière une fenêtre ouverte', () => { App.setPref('backdrop', BD[(BD.indexOf(cur) + 1) % BD.length]); again(); }); }
+    { const on = MapView.waterOn();
+      row('Eau animée : ' + (on ? 'activée' : 'coupée'), 'Les vagues de la carte', () => { App.setPref('water', !on); again(); }); }
     { PortraitAnim.load(); const st = PortraitAnim.status();
       row('Portraits animés : ' + (st === 'on' ? 'activés' : st === 'off' ? 'coupés' : st === 'system' ? 'coupés par votre système' : 'fichier manquant'),
         st === 'system' ? 'Votre système demande moins d\'animations. Cliquez pour les activer quand même.' : st === 'missing' ? 'Le fichier assets/portraits.png est introuvable : installez le jeu entier.' : 'Les sorciers clignent des yeux et leur magie s\'anime, partout sauf dans le bandeau',

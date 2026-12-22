@@ -76,7 +76,7 @@ const Cities = {
     };
     if (opts.fortress) { c.buildings.fortress = true; c.buildings.summoningCircle = true; }
     for (const b of (opts.buildings || [])) c.buildings[b] = true;
-    game.cities[c.id] = c;
+    game.cities[c.id] = c; Cities._v++;
     // Conscience : les sorciers qui l'entretiennent voient aussi les cités fondées ensuite
     for (const o of game.players || []) if (o && o.alive && o.globals && o.globals.includes('awareness') && typeof Move !== 'undefined') Move.reveal(game, o, plane, x, y, 1);
     // la route sous la cité
@@ -86,7 +86,20 @@ const Cities = {
     return c;
   },
 
+  // (0.31.76) pendant le tour des rivaux, un index par case, comme pour les unités (Units.indexed) ; Cities._v monte quand une cité
+  // naît, disparaît ou change de plan (la Grande Inversion) : ni l'une ni l'autre ne se déplacent autrement
+  _v: 0, _ig: null, _iv: -1, _ix: null,
   at(game, plane, x, y) {
+    if (!Units._on) return Cities.scanAt(game, plane, x, y);
+    if (Cities._ig !== game.cities || Cities._iv !== Cities._v) {
+      const m = Cities._ix = new Map(); Cities._ig = game.cities; Cities._iv = Cities._v;
+      for (const c of Object.values(game.cities)) { const k = c.plane * 1e6 + c.y * 1000 + c.x; if (!m.has(k)) m.set(k, c); }
+    }
+    const c = Cities._ix.get(plane * 1e6 + y * 1000 + x) || null;
+    if (Units.CHECK && c !== Cities.scanAt(game, plane, x, y)) throw new Error('index des cités périmé en ' + [plane, x, y]);
+    return c;
+  },
+  scanAt(game, plane, x, y) {
     for (const c of Object.values(game.cities)) if (c.plane === plane && c.x === x && c.y === y) return c;   // (Object.values : même ordre que for…in, plus rapide)
     return null;
   },
@@ -116,20 +129,20 @@ const Cities = {
   // lecture seule. catchment rend toujours des objets neufs.
   _catchMemo: new WeakMap(),
   _catch(game, c) {
-    const w = game.world, near = [];
+    const w = game.world, near = [], m = Cities._catchMemo.get(c);
+    if (Units._on && m && m.v === Cities._v && m.g === game.cities && !Units.CHECK) return m.out;   // (aucune cité n'est née, tombée ou passée sur l'autre plan depuis)
     for (const o of Object.values(game.cities)) {
       if (o === c || o.id === c.id || o.plane !== c.plane) continue;
       if (Math.abs(World.dxw(w, o.x, c.x)) <= 4 && Math.abs(o.y - c.y) <= 4) near.push(o);
     }
-    const m = Cities._catchMemo.get(c);
     if (m && m.w === w && m.ww === w.w && m.wh === w.h && m.x === c.x && m.y === c.y && m.n === near.length) {
       let same = true;
       for (let i = 0; i < near.length && same; i++) { const o = near[i], k = 3 * i; if (o !== m.near[i] || o.x !== m.pos[k] || o.y !== m.pos[k + 1] || o.plane !== m.pos[k + 2]) same = false; }
-      if (same) return m.out;
+      if (same) { m.v = Cities._v; m.g = game.cities; return m.out; }
     }
     const out = Cities._catchOf(w, c, near);
     const pos = []; for (const o of near) pos.push(o.x, o.y, o.plane);
-    Cities._catchMemo.set(c, { w, ww: w.w, wh: w.h, x: c.x, y: c.y, n: near.length, near, pos, out });
+    Cities._catchMemo.set(c, { w, ww: w.w, wh: w.h, x: c.x, y: c.y, n: near.length, near, pos, out, v: Cities._v, g: game.cities });
     return out;
   },
   _catchOf(w, c, near) {

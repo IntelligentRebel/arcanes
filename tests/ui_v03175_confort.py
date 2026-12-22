@@ -27,7 +27,7 @@ async def fresh(pg, port, seed=5):
       localStorage.removeItem('arcanes:quick'); localStorage.removeItem('arcanes:quick:meta'); App.setPref('keys', {});
       const g = Game.newGame({ seed, opponents: 2, crisis: 'off', finale: 'off', human: { name: 'X', portrait: 0, books: { sorcery: 6, chaos: 5 }, retorts: [], race: 'highmen' } });
       App.start(g); App.me().mana = 3000; }""", seed)
-    await pg.wait_for_timeout(1800); await pg.evaluate("UI.closeAll()")
+    await pg.wait_for_timeout(1800); await pg.wait_for_function("UI.modals.length > 0", timeout=9000); await pg.evaluate("UI.closeAll()")
 
 # une case d'herbe libre à distance d de la forteresse, et une autre à côté
 FIND = """(d) => { const g = App.game, pl = App.me(), w = g.world, fc = g.cities[pl.fortress];
@@ -104,8 +104,8 @@ async def main():
             r = await pg.evaluate("() => App.game.units[App._q.id].x === App._q.x")
             ok(r, 'F9 ramène la partie à la sauvegarde rapide')
             ok(await pg.evaluate("[...['quick','auto','manual','prev']].filter(s => localStorage.getItem('arcanes:' + s)).includes('quick')"), 'l\'emplacement rapide figure parmi les sauvegardes')
-            await pg.evaluate("Setup.loadMenu()"); await pg.wait_for_timeout(200)
-            t = await pg.evaluate("document.querySelector('.modal').innerText")
+            await pg.wait_for_timeout(1500); await pg.evaluate("UI.closeAll(); Setup.loadMenu()"); await pg.wait_for_timeout(200)
+            t = await pg.evaluate("[...document.querySelectorAll('.modal')].map(m => m.innerText).join(' ')")
             ok('Sauvegarde rapide' in t, '« Charger » propose la sauvegarde rapide')
             await pg.evaluate("UI.closeAll()")
             # Ctrl+S : même chose, sans la fenêtre du navigateur

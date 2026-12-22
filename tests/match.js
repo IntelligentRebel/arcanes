@@ -87,6 +87,8 @@ function bossOf(E, game, plane0, sc) {
 
 async function playOne(E, job) {
   const t0 = Date.now();
+  // (banc 29) les règles à l'essai, posées par le banc seulement (tests/lab29.js)
+  const LB = typeof Lab !== 'undefined' ? Lab : require('./lab29'); LB.start(E, job); const mes = {};
   // subjexp : l'expérience ne s'applique qu'au sorcier observé (sinon à toutes les IA)
   E.AI.EXP = job.subjexp ? {} : job.exp || {};
   const w = E.DATA.wizards[(job.seed * 3) % E.DATA.wizards.length];
@@ -144,6 +146,8 @@ async function playOne(E, job) {
     if (job.bookGift && game.turn === job.bookGift && Bk && game.book && p0.alive) bookGift(E, game, Bk, p0);
     if (job.onTurn) job.onTurn(game.turn);
     if ((t + 1) % 10 === 0) integrity(E, game, inv);
+    if (job.lab && (t + 1) % 10 === 0) { const s = game.players.map(pl => score(E, game, pl)), L = s.indexOf(Math.max(...s)); if (LB.leader != null && LB.leader !== L) LB.stats.lead++; LB.leader = L; }
+    if (job.lab && (cps.includes(t + 1) || t + 1 === job.turns)) { const c = LB.census(E, game); for (const k in c) mes[k + (t + 1)] = c[k]; }
     if (cps.includes(t + 1) && t + 1 < job.turns) { const s = game.players.map(pl => score(E, game, pl)); marks[t + 1] = { score: s[0], rank: 1 + s.filter((v, i) => i > 0 && v > s[0]).length, lead: s.indexOf(Math.max(...s)), gap: Math.max(...s) / Math.max(1, s.slice().sort((a, b) => b - a)[1]), boss: job.bossPoints ? bossOf(E, game, plane0, s) : null }; }
   }
   // une partie finie avant un point de passage garde son état final pour les suivants
@@ -158,6 +162,7 @@ async function playOne(E, job) {
     for (const id in game.cities) { const c = game.cities[id]; if (c.owner < 0 || !game.players[c.owner] || !game.players[c.owner].alive) continue; const e = E.Cities.econ(game, c);
       reb += e.rebels || 0; cit += e.citizens || 0; nc[c.owner] = (nc[c.owner] || 0) + 1; if (c.owner === 0) { reb0 += e.rebels || 0; cit0 += e.citizens || 0; } }
     res.rebels = cit ? +(reb / cit).toFixed(3) : 0; res.rebels0 = cit0 ? +(reb0 / cit0).toFixed(3) : 0; res.maxCities = Math.max(0, ...Object.values(nc)); }
+  if (job.lab) { const s2 = sc.slice().sort((a, b) => b - a); Object.assign(mes, { meneurs: LB.stats.lead, batailles: LB.stats.fights, parBataille: LB.stats.fights ? +(LB.stats.men / LB.stats.fights).toFixed(2) : 0, promotions: LB.stats.promos, congedies: LB.stats.sacked, avance: +(s2[0] / Math.max(1, s2[1])).toFixed(2), sVivants: game.players.filter(p => p.alive).length }); res.mes = mes; }
   if (marks[150]) { res.score150 = marks[150].score; res.rank150 = marks[150].rank; }
   for (const c in marks) { res['score' + c] = marks[c].score; res['rank' + c] = marks[c].rank; }
   // le meneur du tour 100 l'est-il encore à la fin, et de combien (le pacte contre le meneur se mesure ainsi)

@@ -311,11 +311,14 @@ const CombatView = {
     const bt = CombatView.bt, game = App.game;
     const t = World.terr(game.world, bt.plane, bt.x, bt.y);
     const kind = t === T.DESERT ? 'desert' : t === T.TUNDRA ? 'tundra' : t === T.SWAMP ? 'swamp' : (t === T.MOUNTAIN || t === T.HILLS || t === T.VOLCANO || t === T.CNODE) ? 'dirt' : 'grass';
-    CombatView.groundKind = kind;
-    const hdTex = Tex.get({ grass: 'grass', desert: 'desert', tundra: 'tundra', swamp: 'swamp', dirt: 'rock' }[kind], bt.plane);
+    CombatView.groundKind = kind; CombatView.scene = CombatView.sceneKind(game.world, bt.plane, bt.x, bt.y);
+    // (la texture de la forêt montre des cimes vues d'en haut : dans une clairière, l'herbe, plus sombre)
+    const wood = CombatView.scene.startsWith('forest'), hdTex = Tex.get(wood ? 'grass' : CombatView.scene.replace('_m', ''), bt.plane);
     if (hdTex) {
-      // une seule texture HD, échantillonnée en continu sous tout le plateau
-      const pat = CombatView.ctx.createPattern(hdTex, 'repeat');
+      // une seule texture HD, échantillonnée en continu sous tout le plateau, tirée à moitié vers la teinte du paysage (0.31.76)
+      const cv = document.createElement('canvas'); cv.width = hdTex.width; cv.height = hdTex.height; const g = cv.getContext('2d');
+      g.drawImage(hdTex, 0, 0); g.fillStyle = 'rgba(' + CombatView.SCENES[CombatView.scene].join(',') + ',' + (wood ? .66 : .5) + ')'; g.fillRect(0, 0, cv.width, cv.height);
+      const pat = CombatView.ctx.createPattern(cv, 'repeat');
       CombatView.patterns = [pat, pat, pat, pat]; CombatView.patScale = 1 / 2.4;
     }
     // (0.31.66) la rivière et ses gués : leurs propres textures, une par plan
@@ -330,29 +333,67 @@ const CombatView = {
     CombatView.draw();
     requestAnimationFrame(() => CombatView.loop(id));
   },
+  // ---------- décor (0.31.76) ----------
+  // Le champ de bataille se fond dans un paysage peint, un par terrain et par plan ; le sol du plateau, assombri vers la couleur du
+  // paysage, laisse ressortir les troupes. Le tout est peint une fois et recopié tant que la vue ne bouge pas.
+  // SCENES : la teinte moyenne du sol de chaque paysage
+  SCENES: { grass: [67, 93, 38], grass_m: [14, 70, 86], forest: [47, 52, 25], forest_m: [32, 40, 72], desert: [185, 104, 38], desert_m: [101, 81, 153], tundra: [102, 122, 173], tundra_m: [98, 109, 185],
+    swamp: [53, 59, 30], swamp_m: [33, 40, 71], rock: [96, 78, 67], rock_m: [38, 44, 73] },
+  _scn: {},
+  sceneKind(world, plane, x, y) {
+    const t = World.terr(world, plane, x, y);
+    return ({ [T.DESERT]: 'desert', [T.TUNDRA]: 'tundra', [T.SWAMP]: 'swamp', [T.FOREST]: 'forest', [T.NNODE]: 'forest', [T.MOUNTAIN]: 'rock', [T.HILLS]: 'rock', [T.VOLCANO]: 'rock', [T.CNODE]: 'rock' }[t] || 'grass') + (plane === 1 ? '_m' : '');
+  },
+  sceneImg(k) {
+    const S = CombatView._scn; if (S[k]) return S[k].img;
+    S[k] = { img: null }; const im = new Image(); im.onload = () => { S[k].img = im; }; im.onerror = () => { delete S[k]; }; im.src = 'assets/battle/' + k + '.webp';
+    return null;
+  },
+  // les douze paysages (3 Mo), chargés à l'avance une fois la partie lancée
+  preloadScenes() { for (const k in CombatView.SCENES) CombatView.sceneImg(k); },
+  drawScene(ctx) {
+    const bt = CombatView.bt, W = innerWidth, H = innerHeight, dpr = CombatView.dpr, k = CombatView.scene, img = CombatView.sceneImg(k), key = [k, img ? 1 : 0, CombatView.ox, CombatView.oy, CombatView.TW, W, H, dpr].join(':');
+    let S = CombatView._scene; if (!S) S = CombatView._scene = { cv: document.createElement('canvas'), g: document.createElement('canvas'), m: document.createElement('canvas') };
+    if (S.bt !== bt || S.key !== key) { S.bt = bt; S.key = key; CombatView.paintScene(S, img, W, H, dpr); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(S.cv, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  },
+  paintScene(S, img, W, H, dpr) {
+    const cw = Math.round(W * dpr), ch = Math.round(H * dpr), { ox, oy, TW, TH } = CombatView, z = Math.max(1, CombatView.zoom || 1);
+    for (const c of [S.cv, S.g]) if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    const c = S.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#06080c'; c.fillRect(0, 0, W, H);
+    const top = oy - TH / 2;
+    if (img) {
+      // l'horizon juste au-dessus du coin du plateau ; le paysage suit la vue de moins près que le plateau
+      const s = Math.max(W / img.width, H / img.height) * (1 + .3 * (z - 1)), iw = img.width * s, ih = img.height * s;
+      const X = U.clamp(W / 2 + (ox - W / 2) * .5 - iw / 2, W - iw, 0), Y = U.clamp(top / z + 12 - .185 * ih, H - ih, 0);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(img, X, Y, iw, ih);
+    }
+    const dia = (g, e) => { const a = CombatView.iso(-e, -e), b = CombatView.iso(CW - 1 + e, -e), d = CombatView.iso(CW - 1 + e, CH - 1 + e), f = CombatView.iso(-e, CH - 1 + e);
+      g.beginPath(); g.moveTo(a.x, a.y - TH / 2); g.lineTo(b.x + TW / 2, b.y); g.lineTo(d.x, d.y + TH / 2); g.lineTo(f.x - TW / 2, f.y); g.closePath(); };
+    // le sol : la texture du terrain, tirée vers la teinte du paysage, et des bords qui s'y perdent
+    const g = S.g.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cw, ch); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (CombatView.patScale) {
+      dia(g, 1.6); g.save(); g.translate(ox, oy); g.scale(TW / 110, TW / 110); g.imageSmoothingEnabled = true; g.fillStyle = CombatView.patterns[0]; g.fill(); g.restore();
+      const q = 4, mw = Math.ceil(W / q), mh = Math.ceil(H / q), m = S.m; m.width = mw; m.height = mh; const x = m.getContext('2d');
+      // l'ombre portée d'un losange dessiné hors champ : un bord flou, partout pareil
+      x.setTransform(1 / q, 0, 0, 1 / q, -20000, 0); x.shadowColor = '#000'; x.shadowBlur = TW * .5 / q; x.shadowOffsetX = 20000; x.fillStyle = '#000'; dia(x, .45); x.fill();
+      g.globalCompositeOperation = 'destination-in'; g.imageSmoothingEnabled = true; g.drawImage(m, 0, 0, mw * q, mh * q); g.globalCompositeOperation = 'source-over';
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(S.g, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    // la grille, discrète, et le bord du plateau
+    c.beginPath();
+    for (let i = 1; i < CW; i++) { const a = CombatView.iso(i - .5, -.5), b = CombatView.iso(i - .5, CH - .5); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }
+    for (let i = 1; i < CH; i++) { const a = CombatView.iso(-.5, i - .5), b = CombatView.iso(CW - .5, i - .5); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }
+    c.strokeStyle = 'rgba(0,0,0,.17)'; c.lineWidth = 1; c.stroke();
+    dia(c, 0); c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 3; c.stroke(); c.strokeStyle = 'rgba(255,240,205,.26)'; c.lineWidth = 1.2; c.stroke();
+  },
   draw() {
     CombatView.syncPower();
     const ctx = CombatView.ctx, bt = CombatView.bt, game = App.game; const dpr = CombatView.dpr;
     const TW = CombatView.TW, TH = CombatView.TH, now = performance.now();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;   // (0.31.65) un dessin interrompu ne laisse plus son mode derrière lui
-    const sky = ctx.createLinearGradient(0, 0, 0, innerHeight);
-    sky.addColorStop(0, bt.plane ? '#140c1e' : '#0b1018'); sky.addColorStop(1, '#05070a');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, innerWidth, innerHeight);
-    // épaisseur du plateau
-    {
-      const L = CombatView.iso(0, CH - 1), B = CombatView.iso(CW - 1, CH - 1), R = CombatView.iso(CW - 1, 0);
-      const lx = L.x - TW / 2, ly = L.y, bx = B.x, by = B.y + TH / 2, rx = R.x + TW / 2, ry = R.y, D = TH * .55;
-      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(bx, by + D + 6, (rx - lx) * .42, TH * 1.2, 0, 0, 7); ctx.fill();
-      const mir = CombatView.bt.plane === 1 && Sprites.hasMirror();   // le Miroir : tranche d'ardoise violette, liseré sarcelle
-      const soil = mir ? (CombatView.groundKind === 'desert' ? ['#7a6a92', '#5e5274'] : ['#2e2846', '#221d36']) : CombatView.groundKind === 'desert' ? ['#8a6a3c', '#6c5230'] : CombatView.groundKind === 'tundra' ? ['#7d8590', '#5e656e'] : ['#4a3420', '#36251a'];
-      ctx.fillStyle = soil[0]; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(bx, by); ctx.lineTo(bx, by + D); ctx.lineTo(lx, ly + D); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = soil[1]; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(rx, ry); ctx.lineTo(rx, ry + D); ctx.lineTo(bx, by + D); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1;
-      for (let i = 1; i < 3; i++) { const o = D * i / 3; ctx.beginPath(); ctx.moveTo(lx, ly + o); ctx.lineTo(bx, by + o); ctx.lineTo(rx, ry + o); ctx.stroke(); }
-      ctx.fillStyle = mir ? 'rgba(46,120,124,.9)' : 'rgba(70,120,40,.9)'; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(bx, by); ctx.lineTo(rx, ry); ctx.lineTo(rx, ry + 3); ctx.lineTo(bx, by + 3); ctx.lineTo(lx, ly + 3); ctx.closePath();
-      if (CombatView.groundKind === 'grass' || CombatView.groundKind === 'swamp') ctx.fill();
-    }
+    CombatView.drawScene(ctx);
     // sol
     // ciblage d'un sort : les cibles valables en or, à la place des cases atteignables
     const tgt = CombatView.mode ? CombatView.targetTiles() : null;
@@ -363,14 +404,9 @@ const CombatView = {
     const zone = !zm ? null : CombatSpells.ZONE_SPELLS.includes(CombatView.mode.id) ? new Set(CombatSpells.zonePlace(bt, CombatView.humanSide, CombatView.mode.id, [CombatView.hover.c, CombatView.hover.r, CombatView.mode.rot || 0]).map(([x, y]) => x + ',' + y)) : CombatView.zoneOf(CombatView.mode.id, CombatView.hover.c, CombatView.hover.r, CombatView.mode.rot || 0);
     const zfill = zm ? zm.fill + (.34 + .1 * Math.sin(now / 220)).toFixed(3) + ')' : null;
     for (let r = 0; r < CH; r++) for (let c = 0; c < CW; c++) {
-      const p = CombatView.iso(c, r);
-      ctx.save();
+      // (le sol et la grille sont dans le décor ; ici, seulement les cases qui ont quelque chose de plus)
+      const k = c + ',' + r, p = CombatView.iso(c, r);
       ctx.beginPath(); ctx.moveTo(p.x, p.y - TH / 2); ctx.lineTo(p.x + TW / 2, p.y); ctx.lineTo(p.x, p.y + TH / 2); ctx.lineTo(p.x - TW / 2, p.y); ctx.closePath();
-      if (CombatView.patScale) { ctx.translate(CombatView.ox, CombatView.oy); ctx.scale(TW / 110, TW / 110); ctx.imageSmoothingEnabled = true; }
-      else { ctx.translate(p.x, p.y); ctx.scale(TW / 64, TW / 64); }
-      ctx.fillStyle = CombatView.patterns[Tiles.hash(c, r, 9) % 4]; ctx.fill(); ctx.restore();
-      ctx.beginPath(); ctx.moveTo(p.x, p.y - TH / 2); ctx.lineTo(p.x + TW / 2, p.y); ctx.lineTo(p.x, p.y + TH / 2); ctx.lineTo(p.x - TW / 2, p.y); ctx.closePath();
-      if (bt.plane) { ctx.fillStyle = 'rgba(40,10,70,.18)'; ctx.fill(); }
       if (bt.inCity(c, r)) { ctx.fillStyle = 'rgba(120,100,80,.28)'; ctx.fill(); }
       if (bt.mud[c + ',' + r]) { ctx.fillStyle = 'rgba(70,50,20,.6)'; ctx.fill(); }
       if (bt.mistAt && bt.mistAt(c, r)) { ctx.fillStyle = 'rgba(212,222,238,' + (.34 + .08 * Math.sin(now / 900 + c * .7 + r * .5)).toFixed(3) + ')'; ctx.fill(); }
@@ -378,9 +414,11 @@ const CombatView = {
       if (bt.plagueAt && bt.plagueAt(c, r)) { ctx.fillStyle = 'rgba(55,25,65,' + (.5 + .08 * Math.sin(now / 700 + c * .9 + r * .4)).toFixed(3) + ')'; ctx.fill(); }
       if (bt.inRiver && bt.inRiver(c, r)) CombatView.drawWater(p, c, r, now);
       else if (bt.isBridge && bt.isBridge(c, r)) { CombatView.drawWater(p, c, r, now); CombatView.drawBridge(p); }
-      ctx.beginPath(); ctx.moveTo(p.x, p.y - TH / 2); ctx.lineTo(p.x + TW / 2, p.y); ctx.lineTo(p.x, p.y + TH / 2); ctx.lineTo(p.x - TW / 2, p.y); ctx.closePath();
-      ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1; ctx.stroke();
-      const k = c + ',' + r;
+      if (bt.inRiver && bt.inRiver(c, r) || bt.isBridge && bt.isBridge(c, r)) {
+        ctx.beginPath(); ctx.moveTo(p.x, p.y - TH / 2); ctx.lineTo(p.x + TW / 2, p.y); ctx.lineTo(p.x, p.y + TH / 2); ctx.lineTo(p.x - TW / 2, p.y); ctx.closePath();
+        ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.lineWidth = 1;
       if (reach.has(k)) { ctx.fillStyle = 'rgba(110,220,120,.20)'; ctx.fill(); ctx.strokeStyle = 'rgba(140,240,150,.45)'; ctx.stroke(); }
       if (tgt && tgt.has(k)) { ctx.fillStyle = 'rgba(255,200,60,' + (.22 + .12 * Math.sin(now / 220)).toFixed(3) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(255,214,110,.85)'; ctx.lineWidth = 2; ctx.stroke(); }
       if (zone && zone.has(k)) { ctx.fillStyle = zfill; ctx.fill(); }
@@ -743,7 +781,7 @@ const CombatView = {
     ctx.clip();
     if (CombatView.patScale) { ctx.translate(CombatView.ox, CombatView.oy - L); ctx.scale(TW / 110, TW / 110); ctx.imageSmoothingEnabled = true; }
     else { ctx.translate(p.x, p.y - L); ctx.scale(TW / 64, TW / 64); }
-    ctx.fillStyle = CombatView.patterns[Tiles.hash(c, r, 9) % 4]; ctx.fillRect(-400, -400, 800, 800);
+    ctx.fillStyle = CombatView.patterns[Tiles.hash(c, r, 9) % 4]; ctx.fillRect(-2200, -400, 4400, 2800);   // (0.31.76 : 800 de côté ne couvrait que le fond du plateau, les collines de devant restaient sans texture)
     ctx.restore();
     ctx.beginPath(); ctx.moveTo(N[0], N[1]); ctx.lineTo(E[0], E[1]); ctx.lineTo(S[0], S[1]); ctx.lineTo(W[0], W[1]); ctx.closePath();
     ctx.fillStyle = 'rgba(255,240,190,.12)'; ctx.fill();
@@ -1116,7 +1154,8 @@ const CombatView = {
       const x = P.x + ox + shake, y = P.y + oy;
       fi++;
       const ew = hd ? (big ? size * .3 : human ? TW * .14 * S : TW * .11 * S) : size * .3;
-      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 1, ew * 1.07, ew * .4, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x, y + 2, ew * 1.5, ew * .58, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(x, y + 1, ew * 1.1, ew * .42, 0, 0, 7); ctx.fill();
       ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, ew, ew * .37, 0, 0, 7); ctx.stroke();
       ctx.save();
       if (flip) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }

@@ -69,7 +69,7 @@ const Veil = {
       const u0 = g[0];
       if (!Cities.at(game, u0.plane, u0.x, u0.y) && !Units.at(game, u0.plane, u0.x, u0.y).some(o => o.owner !== -1)) continue;
       const at = Veil.freeNear(game, u0.plane, u0.x, u0.y, 3);
-      for (const u of g) { if (at) { u.x = at[0]; u.y = at[1]; } else Units.remove(game, u); }
+      for (const u of g) { if (at) { u.x = at[0]; u.y = at[1], Units._v++; } else Units.remove(game, u); }
     }
   },
   // des créatures hostiles surgissent près d'une case

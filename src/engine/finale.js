@@ -391,7 +391,7 @@ const Finale = {
         if (!s) {
           // plus rien à manger sur ce plan : il passe sur l'autre s'il y trouve des nœuds
           const o = Finale.eaterTarget(game, f, 1 - u.plane, u), at = o && Veil.freeNear(game, 1 - u.plane, u.x, u.y, 4);
-          if (at) { for (const x of units) { x.plane = 1 - u.plane; x.x = at[0]; x.y = at[1]; } return; }
+          if (at) { for (const x of units) { x.plane = 1 - u.plane; x.x = at[0]; x.y = at[1], Units._v++; } return; }
           const c = Crisis.targetCity(game, u); if (c) await Game.moveGroup(game, ids, c.x, c.y, { auto: false });
           return;
         }

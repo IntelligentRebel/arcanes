@@ -374,7 +374,7 @@ const Spells = {
   // les cités où la pile de t peut rentrer (Portail urbain)
   portalCities(game, pl, t) { return Cities.ofPlayer(game, pl.id).filter(c => !Spells.jumpWhy(game, pl, 'town_portal', Object.assign({}, t, { city: c.id }))); },
   relocate(game, pl, units, plane, x, y) {
-    for (const u of units) { u.plane = plane; u.x = x; u.y = y; u.moves = 0; u.path = null; u.dest = null; u.roadPlan = null; u.attackOrder = false; if (['goto', 'roadto', 'explore', 'autopurify'].includes(u.status)) u.status = ''; }
+    for (const u of units) { u.plane = plane; u.x = x; u.y = y, Units._v++; u.moves = 0; u.path = null; u.dest = null; u.roadPlan = null; u.attackOrder = false; if (['goto', 'roadto', 'explore', 'autopurify'].includes(u.status)) u.status = ''; }
     Move.reveal(game, pl, plane, x, y, 2);
   },
   UNIT_TILE: ['stasis', 'fire_storm', 'ice_storm', 'black_wind', 'disenchant_area', 'disenchant_true', 'floating_island'],
@@ -739,7 +739,7 @@ const OVERLAND_HANDLERS = {
   plane_shift(game, pl, t) {
     const why = Spells.planeShiftWhy(game, pl, t); if (why) return { ok: false, why };
     const units = Units.at(game, t.plane, t.x, t.y).filter(u => u.owner === pl.id), np = 1 - t.plane;
-    for (const u of units) { u.plane = np; u.moves = 0; u.path = null; u.dest = null; u.roadPlan = null; if (['goto', 'roadto', 'explore'].includes(u.status)) u.status = ''; }
+    for (const u of units) { u.plane = np, Units._v++; u.moves = 0; u.path = null; u.dest = null; u.roadPlan = null; if (['goto', 'roadto', 'explore'].includes(u.status)) u.status = ''; }
     Veil.onCross(game, pl, units.length);
     Move.reveal(game, pl, np, t.x, t.y, 2); return { msg: 'Vos troupes basculent dans l\'autre plan.' };
   },
@@ -747,7 +747,7 @@ const OVERLAND_HANDLERS = {
     const u = game.units[t.unit]; const c = Spells.summonCity(game, pl); if (!c) return { ok: false, why: 'Pas de forteresse.' };
     if (DATA.units[u.type].sailing) return { ok: false, why: 'Un navire ne peut pas être rappelé.' };
     const at = Spells.spotNear(game, pl, c, u.type); if (!at) return { ok: false, why: 'Aucune place près de ' + c.name + '.' };
-    u.plane = at[0]; u.x = at[1]; u.y = at[2]; u.moves = 0; u.path = null; u.dest = null; if (u.status === 'goto') u.status = ''; return { msg: Units.label(u) + ' est rappelé à ' + c.name + '.' }; },
+    u.plane = at[0]; u.x = at[1]; u.y = at[2], Units._v++; u.moves = 0; u.path = null; u.dest = null; if (u.status === 'goto') u.status = ''; return { msg: Units.label(u) + ' est rappelé à ' + c.name + '.' }; },
   recall_hero(game, pl, t) { return OVERLAND_HANDLERS.word_of_recall(game, pl, t); },
   dimension_door(game, pl, t) {
     const why = Spells.jumpWhy(game, pl, 'dimension_door', t); if (why) return { ok: false, why };

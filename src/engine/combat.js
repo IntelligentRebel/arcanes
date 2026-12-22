@@ -1642,7 +1642,7 @@ class Battle {
     // taken : unités perdues sans mourir pour leur premier camp (asservies, ou tombées et relevées par l'ennemi)
     const res = { winner: this.winner, fled: this.fled, killed: [[], []], undead: [], survivors: [[], []], recalled: [], vanished: [], animated: [], taken: [[], []] };
     for (const b of this.units) {
-      if (b.temp) { delete game.units[b.u.id]; continue; }
+      if (b.temp) { delete game.units[b.u.id], Units._v++; continue; }
       // possédée : rend compte à son camp d'origine ; asservie : disparaît ; rappelée : rentre à la forteresse
       const side = b.possessed && b.origSide != null ? b.origSide : b.side;
       if (b.recalled) { res.recalled.push(b.u); continue; }

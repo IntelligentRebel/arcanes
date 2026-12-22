@@ -150,7 +150,7 @@ const Novel = {
       const nx = World.wx(w, x + dx), ny = y + dy; if (!World.inY(w, ny) || ks.has(nx + ',' + ny)) continue;
       P.river[y * W + x] &= ~bit; P.river[ny * W + nx] &= ~back;
     }
-    const flip = o => { if (o && ks.has(o.x + ',' + o.y)) { o.plane = 1 - o.plane; return true; } return false; };
+    const flip = o => { if (o && ks.has(o.x + ',' + o.y)) { o.plane = 1 - o.plane, Units._v++, Cities._v++; return true; } return false; };
     for (const s of game.sites) flip(s);
     const moved = [];
     for (const c of Object.values(game.cities)) if (flip(c)) moved.push(c);

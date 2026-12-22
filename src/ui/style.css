@@ -132,7 +132,7 @@ a:hover, .link:hover { color: #ffd27a; }
 #minimap-wrap .mm-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px; }
 #minimap-wrap .mm-top .plane { font-family: var(--serif); font-size: 14px; }
 #minimap-wrap .mm-tools { display: flex; gap: 6px; margin-bottom: 4px; }
-#minimap-wrap .mm-tools .abtn { flex: 1; justify-content: center; height: 24px; }
+#minimap-wrap .mm-tools .abtn { flex: 1 1 auto; justify-content: center; height: 24px; padding: 0 5px; font-size: 11.5px; white-space: nowrap; }
 
 /* ------------ journal ------------ */
 #logwrap { position: absolute; left: 8px; bottom: 254px; width: 360px; max-height: 210px; z-index: 8; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
@@ -263,6 +263,10 @@ input[type=text], input[type=number], select { background: #0f141c; border: 1px 
 
 /* ------------ divers ------------ */
 #busy { position: absolute; inset: 0; z-index: 62; display: flex; align-items: center; justify-content: center; background: rgba(5,7,10,.35); pointer-events: auto; }
+#busy.live { background: none; pointer-events: none; align-items: flex-start; padding-top: 58px; }
+#busy.live .card { padding: 8px 16px; font-size: 15px; }
+body.rivals #topbar, body.rivals #side, body.rivals #logwrap, body.rivals .mm-top, body.rivals .mm-tools { pointer-events: none; }
+body.rivals #endturn { filter: saturate(.3) brightness(.7); }
 #busy .card { padding: 14px 22px; font-family: var(--serif); font-size: 17px; display: flex; gap: 12px; align-items: center; }
 .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--gold); animation: sp 0.8s linear infinite; }
 @keyframes sp { to { transform: rotate(360deg); } }

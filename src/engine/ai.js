@@ -31,7 +31,7 @@ const AI = {
     bookCands: null, bookThreatAll: 1 },
   tune(pl, k) { const t = pl && pl.aiExp && pl.aiExp.tune; return t && t[k] != null ? t[k] : AI.TUNE[k]; },
   // en essai : actives seulement dans les bancs de test (AI.LAB), absentes du jeu livré tant que leur effet n'est pas mesuré
-  PENDING: { purify: 1, vainstrike: 1, firststrike: 1, spells2: 1, cspells2: 1, truestanding: 1, civilians: 1, stackspells: 1, engineers: 1 },   // spells2 : sorts oubliés sur la carte ; cspells2 : en combat
+  PENDING: { purify: 1, vainstrike: 1, firststrike: 1, spells2: 1, cspells2: 1, truestanding: 1, civilians: 1, stackspells: 1, engineers: 1, tmemo: 1 },   // spells2 : sorts oubliés sur la carte ; cspells2 : en combat
   LAB: false,
   // un essai de banc à activer (l'inverse de feat : absent du jeu tant qu'un banc ne l'a pas validé)
   opt(pl, k) { return !!((AI.EXP && AI.EXP[k]) || (pl && pl.aiExp && pl.aiExp[k])); },
@@ -45,8 +45,10 @@ const AI = {
     AI.manageEconomy(game, pl);
     if (AI.feat(pl, 'heroes')) AI.equipHeroes(game, pl);
     AI.riteEscortClaim(game, pl);
-    AI.manageCities(game, pl);
+    await AI.manageCities(game, pl);
+    await Turn.breathe();
     AI.manageMagic(game, pl);
+    await Turn.breathe();
     await AI.manageUnits(game, pl);
   },
 
@@ -109,9 +111,10 @@ const AI = {
   },
 
   // ---------- cités ----------
-  manageCities(game, pl) {
+  async manageCities(game, pl) {
     const L = AI.lvl(pl);
     for (const c of Cities.ofPlayer(game, pl.id)) {
+      await Turn.breathe();
       // dès Normale : la production se revoit souvent (l'ouvrage en cours est mis de côté, rien n'est perdu)
       const often = L >= 1 && AI.threatNear(game, pl, c) > 0;
       if (c.prod.type === 'tradeGoods' || c.prod.type === 'housing' || c.aiReconsider || often || (game.turn + c.id) % 15 === 0 && c.progress === 0) {
@@ -549,6 +552,7 @@ const AI = {
       .concat(pl.aiBook && pl.aiBook.members ? pl.aiBook.members : []));
     // les engins de siège ne gardent pas les cités : ils suivent l'armée
     const pool = Object.values(game.units).filter(u => u.owner === pl.id && !u.hero && u.aiEscort == null && u.riteEscort == null && !engaged.has(u.id) && AI.isSoldier(game, u) && !DATA.units[u.type].abilities.siegeOnly);
+    await Turn.breathe();
     const citiesByNeed = Cities.ofPlayer(game, pl.id).map(c => ({ c, threat: AI.threatNear(game, pl, c) })).sort((a, b) => (b.c.fortress - a.c.fortress) || (b.threat - a.threat));
     const posted = c => pool.filter(u => u.aiPost === c.id).length;
     const threatShooters = AI.feat(pl, 'garrisonShooters', 2);
@@ -593,12 +597,14 @@ const AI = {
       pl.aiRally = rally ? rally.id : null;
     }
     // Difficile et Hardcore : l'assaut de la légende d'un héros, quand la simulation le donne gagnant
+    await Turn.breathe();
     const legend = AI.feat(pl, 'legend', 2) ? await AI.legendUnits(game, pl) : new Set();
     if (game.over) return;
     // Difficile et Hardcore : la prise d'une tour de magie, pour ouvrir la porte de l'autre plan
     const portal = AI.feat(pl, 'planes', 2) ? await AI.portalUnits(game, pl, legend) : new Set();
     if (game.over) return;
     // puis, la porte ouverte, une expédition vers l'autre plan
+    await Turn.breathe();
     const trip = AI.feat(pl, 'planes', 2) ? await AI.tripUnits(game, pl, new Set([...legend, ...portal])) : new Set();
     if (game.over) return;
     for (const id of trip) portal.add(id);
@@ -612,6 +618,7 @@ const AI = {
     await AI.riteDemonTurn(game, pl); if (game.over) return;
     const groups = U.groupBy(attackers, u => u.plane + ',' + u.x + ',' + u.y);
     for (const k in groups) {
+      await Turn.breathe();
       const units = groups[k].filter(u => game.units[u.id] && u.moves > 0);
       if (!units.length) continue;
       const power = U.sum(units, u => Units.strength(game, u));
@@ -838,7 +845,7 @@ const AI = {
       const A = attackers.map(clone), D = defenders.map(clone);
       const b = new Battle(game, { attackers: A, defenders: D, attackerPid: A[0].owner, defenderPid: D.length ? D[0].owner : (info.city ? info.city.owner : -1), plane: info.plane, x: info.x, y: info.y, city: info.city || null, site: info.site || null, sim: true });
       CombatAI.autoResolve(b);
-      for (const bu of b.units) if (bu.temp) delete game.units[bu.u.id];
+      for (const bu of b.units) if (bu.temp) delete game.units[bu.u.id], Units._v++;
       if (b.winner === ATT_SIDE) wins++;
     }
     return wins / (n || 2);
@@ -1254,7 +1261,7 @@ const Diplomacy = {
         }
       }
       if (!spot) continue;
-      for (const u of units) { u.x = spot[0]; u.y = spot[1]; u.path = null; u.dest = null; u.attackOrder = false; if (['goto', 'explore', 'roadto'].includes(u.status)) u.status = ''; }
+      for (const u of units) { u.x = spot[0]; u.y = spot[1], Units._v++; u.path = null; u.dest = null; u.attackOrder = false; if (['goto', 'explore', 'roadto'].includes(u.status)) u.status = ''; }
       moved += units.length;
     }
     return moved;

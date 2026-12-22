@@ -279,6 +279,7 @@ Object.assign(AI, {
 
 // ---------- Hardcore : des armées taillées pour la cité visée ----------
 Object.assign(AI, {
+  _tmemo: new WeakMap(),
   // la troupe qui vainc le mieux, à budget égal, les défenseurs connus de la cité visée (combats simulés)
   tailorUnit(game, pl, c, cands) {
     const tg = pl.aiTargetCity && game.turn - pl.aiTargetCity.turn <= 10 ? pl.aiTargetCity : null;
@@ -290,11 +291,18 @@ Object.assign(AI, {
     let best = null, bs = -1;
     if (defs.length) {
       const e = Cities.econ(game, c), budget = 360;
+      // (à l'essai, tmemo) la même troupe, en même nombre et avec les mêmes armes, contre la même cité le même tour : l'épreuve faite pour une
+      // cité vaut pour les suivantes. Trois combats par troupe et par cité prenaient la moitié du tour en Hardcore.
+      let memo = null;
+      if (AI.feat(pl, 'tmemo', 3)) { const mk = game.turn + ':' + tg.plane + ',' + tg.x + ',' + tg.y; memo = AI._tmemo.get(pl); if (!memo || memo.key !== mk) AI._tmemo.set(pl, memo = { key: mk, sc: new Map() }); }
       for (const t of cands) {
         const cost = Math.max(20, Cities.unitCost(game, c, t, e)), n = U.clamp(Math.round(budget / cost), 1, MAX_STACK);
-        const army = []; for (let i = 0; i < n; i++) { const u = Units.create(game, t, pl.id, tg.plane, tg.x, tg.y); delete game.units[u.id]; u.weapon = Units.weaponFor(t, e.weapon); army.push(u); }
+        const id = t + ':' + n + ':' + Units.weaponFor(t, e.weapon);
+        if (memo && memo.sc.has(id)) { const sc = memo.sc.get(id); if (sc > bs) { bs = sc; best = t; } continue; }
+        const army = []; for (let i = 0; i < n; i++) { const u = Units.create(game, t, pl.id, tg.plane, tg.x, tg.y); delete game.units[u.id], Units._v++; u.weapon = Units.weaponFor(t, e.weapon); army.push(u); }
         const win = AI.simulate(game, army, defs, { plane: tg.plane, x: tg.x, y: tg.y, city }, 3);
         const sc = win + U.sum(army, u => Units.strength(game, u)) / 100000;   // à égalité : le plus fort
+        if (memo) memo.sc.set(id, sc);
         if (sc > bs) { bs = sc; best = t; }
       }
       if (bs < 0.05) best = null;   // rien n'y suffit seul : on garde le choix habituel
