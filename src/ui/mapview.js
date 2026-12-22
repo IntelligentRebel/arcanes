@@ -1395,7 +1395,7 @@ const MapView = {
       const m = anim ? Anim.meta[Anim.key(look)] : null, k = S / 128, w = Math.ceil(m ? m.w * k : S) + 4, h = Math.ceil(m ? m.h * k : S) + 4, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       const c = cv.getContext('2d'); if (spent) c.filter = 'saturate(.35) brightness(.75)';
       if (flip) { c.translate(w / 2, 0); c.scale(-1, 1); c.translate(-w / 2, 0); }
-      if (m) { const [sx, sy] = m.f[Anim.ROW[act] * 4 + i]; c.imageSmoothingEnabled = k < 1; c.imageSmoothingQuality = 'high'; c.drawImage(Anim.img[m.p || 0], sx, sy, m.w, m.h, (w - m.w * k) / 2, h - 2 - m.h * k, m.w * k, m.h * k); }
+      if (m) { c.imageSmoothingEnabled = k < 1; c.imageSmoothingQuality = 'high'; c.drawImage(Anim.cell(m, Anim.ROW[act] * 4 + i), (w - m.w * k) / 2, h - 2 - m.h * k, m.w * k, m.h * k); }
       else Sprites.drawFoot(c, Sprites.unitKey(u), w / 2, h - 2, S);
       C.set(key, f = cv); C.px += w * h;
     }

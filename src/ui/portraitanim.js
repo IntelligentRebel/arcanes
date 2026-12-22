@@ -21,6 +21,9 @@ const PortraitAnim = {
       im.onerror = () => { if (n < 2) setTimeout(() => tryLoad(n + 1), 1500); else { PortraitAnim.loading = false; PortraitAnim.failed = true; } }; im.src = 'assets/portraits.png'; };
     tryLoad(0);
   },
+  // une case de la planche, découpée une fois (Sprites.cut)
+  _cells: {},
+  cell(img, at, S) { const k = at.join(); return PortraitAnim._cells[k] || (PortraitAnim._cells[k] = Sprites.cut(img, at[0], at[1], S, S)); },
   // anime ce canevas (déjà peint avec le portrait n) ; hover : seulement quand la souris est sur cet élément
   attach(canvas, n, opts) {
     const id = PortraitAnim.IDS[n]; if (!canvas || !id || !PortraitAnim.meta()[id]) return canvas;
@@ -60,8 +63,8 @@ const PortraitAnim = {
     // même rendu que le portrait de l'atlas (Sprites.draw) : lissé quand on réduit, net quand on agrandit
     const down = W < S; ctx.imageSmoothingEnabled = down; if (down) ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, W, H); ctx.drawImage(st.base, 0, 0);
-    ctx.globalAlpha = g; ctx.drawImage(img, m.glow[0], m.glow[1], S, S, 0, 0, W, H);
-    if (b > 0 && m.blink) { ctx.globalAlpha = b; ctx.drawImage(img, m.blink[0], m.blink[1], S, S, 0, 0, W, H); }
+    ctx.globalAlpha = g; ctx.drawImage(PortraitAnim.cell(img, m.glow, S), 0, 0, W, H);
+    if (b > 0 && m.blink) { ctx.globalAlpha = b; ctx.drawImage(PortraitAnim.cell(img, m.blink, S), 0, 0, W, H); }
     ctx.globalAlpha = 1; st.drawn = true;
   },
 };

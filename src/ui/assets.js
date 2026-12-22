@@ -160,7 +160,18 @@ const Sprites = {
       Sprites.virt[key] = c; Sprites.hdMap[key] = [0, 0, S, S, 1];
     }
   },
-  img4(k) { const r = Sprites.hdMap[k]; return r && r[4] ? Sprites.virt[k] : Sprites.hd; },
+  // (0.31.77) un sprite n'est jamais redimensionné depuis sa planche : les cases s'y touchent, et une carte graphique qui réduit
+  // l'image y prend un peu de la voisine (des traits de couleur au bord des arbres). Il est d'abord découpé, à sa taille, dans une image
+  // à lui, à sa première utilisation ; sa case (hdMap) devient alors cette image entière.
+  cut(img, x, y, w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(img, x, y, w, h, 0, 0, w, h); return c;
+  },
+  img4(k) {
+    const r = Sprites.hdMap[k]; if (!r) return Sprites.hd;
+    if (!r[4]) { Sprites.virt[k] = Sprites.cut(Sprites.hd, r[0], r[1], r[2], r[3]); r[0] = r[1] = 0; r[4] = 1; }
+    return Sprites.virt[k];
+  },
   // portrait d'un héros s'il existe, sinon sa figurine
   heroPic(type) { return Sprites.hasHD('portrait:' + type) ? 'portrait:' + type : 'unit:' + type; },
   hasHD(key) { return !!(Sprites.hd && Sprites.hdMap[key]); },
@@ -262,7 +273,8 @@ const Fx = {
     const s = size / Math.max(r[2], r[3]);
     ctx.save(); ctx.translate(x, y); if (ang) ctx.rotate(ang); if (alpha != null) ctx.globalAlpha *= alpha;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(Fx.img, r[0], r[1], r[2], r[3], -r[2] * s / 2, -r[3] * s / 2, r[2] * s, r[3] * s);
+    if (Fx._of !== Fx.img) { Fx._of = Fx.img; Fx._cut = {}; }
+    ctx.drawImage(Fx._cut[k] || (Fx._cut[k] = Sprites.cut(Fx.img, r[0], r[1], r[2], r[3])), -r[2] * s / 2, -r[3] * s / 2, r[2] * s, r[3] * s);
     ctx.restore();
     return true;
   },
@@ -282,7 +294,7 @@ const Weapons = {
     // l'arme teintée
     const t = document.createElement('canvas'); t.width = tw; t.height = th;
     const g = t.getContext('2d'); g.imageSmoothingEnabled = true;
-    g.drawImage(Weapons.img, rect[0], rect[1], rect[2], rect[3], 0, 0, tw, th);
+    g.drawImage(Sprites.cut(Weapons.img, rect[0], rect[1], rect[2], rect[3]), 0, 0, tw, th);
     g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgb(' + rgb + ')'; g.fillRect(0, 0, tw, th);
     // le halo (l'ombre floue de l'arme, l'arme elle-même hors du cadre), puis l'arme par-dessus
     const c = document.createElement('canvas'); c.width = tw + pad * 2; c.height = th + pad * 2;
@@ -332,15 +344,23 @@ const Anim = {
     return Math.min(3, n);
   },
   duration(action) { return Anim.SPEED[action] * 4; },
+  // une image d'animation, découpée de sa page à sa première utilisation (Sprites.cut) ; au-delà de 64 Mo, on repart de zéro
+  _cells: null,
+  cell(m, i) {
+    let C = Anim._cells; if (!C || C.img !== Anim.img || C.px > 16e6) { C = Anim._cells = new Map(); C.img = Anim.img; C.px = 0; }
+    const [x, y] = m.f[i], key = (m.p || 0) + ':' + x + ':' + y; let c = C.get(key);
+    if (!c) { C.set(key, c = Sprites.cut(Anim.img[m.p || 0], x, y, m.w, m.h)); C.px += m.w * m.h; }
+    return c;
+  },
   // dessine l'unité : (cx, bottom) = milieu du bas, comme Sprites.drawFoot ; size = côté de la figurine fixe équivalente ; flip = regarde à droite
   draw(ctx, type, action, t, cx, bottom, size, flip, glow) {
     const m = Anim.meta[Anim.key(type)]; if (!m || !Anim.img) return false;
-    const i = Anim.ROW[action] * 4 + Anim.frame(action, t), [sx, sy] = m.f[i];
+    const i = Anim.ROW[action] * 4 + Anim.frame(action, t);
     const k = size / 128, dw = m.w * k, dh = m.h * k;
     ctx.save();
     ctx.imageSmoothingEnabled = k < 1; if (k < 1) ctx.imageSmoothingQuality = 'high';
     if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); }
-    ctx.drawImage(Anim.img[m.p || 0], sx, sy, m.w, m.h, cx - dw / 2, bottom - dh, dw, dh);
+    ctx.drawImage(Anim.cell(m, i), cx - dw / 2, bottom - dh, dw, dh);
     // armes magiques : l'arme de cette image luit
     if (glow) Weapons.draw(ctx, Weapons.frame(type, i), cx - dw / 2, bottom - dh, k, size, glow);
     ctx.restore();
