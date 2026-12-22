@@ -168,12 +168,12 @@ const Setup = {
       for (const [k, r] of Object.entries(DATA.retorts)) {
         const ok = Setup.retortAllowed(st, k);
         const el = h('span', { class: 'retort' + (st.retorts.includes(k) ? ' on' : '') + (!ok && !st.retorts.includes(k) ? ' dis' : '') }, r.name + ' (' + r.cost + ')');
-        el.onclick = () => { if (st.retorts.includes(k)) st.retorts = st.retorts.filter(x => x !== k); else if (ok) st.retorts.push(k); st.mode = 'custom'; Setup.fixRace(st); render(); };
+        el.onclick = () => { if (st.retorts.includes(k)) st.retorts = st.retorts.filter(x => x !== k); else if (ok) st.retorts.push(k); st.mode = 'custom'; Setup.fixRace(st, k === 'myrran' && st.retorts.includes(k)); render(); };
         UI.tipOn(el, () => '<h4>' + r.name + ' · ' + r.cost + ' choix</h4>' + U.esc(r.desc) + Setup.reqText(r));
         retorts.append(el);
       }
       const myr = st.retorts.includes('myrran');
-      const races = h('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, ...Object.values(DATA.races).filter(r => myr ? r.plane === 'myrror' : r.plane === 'arcanus').map(r => { const el = h('span', { class: 'retort' + (st.race === r.id ? ' on' : '') }, r.name + (r.plane === 'myrror' ? ' ✦' : '')); el.onclick = () => { st.race = r.id; render(); }; UI.tipOn(el, () => '<h4>' + r.name + '</h4>' + U.esc(r.desc) + '<div class="muted" style="margin-top:4px">' + (r.traits || []).map(U.esc).join('<br>') + '</div>'); return el; }));
+      const races = h('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, ...Setup.racesFor(myr).map(r => { const el = h('span', { class: 'retort' + (st.race === r.id ? ' on' : '') }, r.name + (r.plane === 'myrror' ? ' ✦' : '')); el.onclick = () => { st.race = r.id; render(); }; UI.tipOn(el, () => '<h4>' + r.name + '</h4>' + U.esc(r.desc) + '<div class="muted" style="margin-top:4px">' + (r.traits || []).map(U.esc).join('<br>') + '</div>'); return el; }));
       const sel = (label, key, opts) => h('label', { style: 'display:flex;flex-direction:column;gap:3px' }, h('span', { class: 'muted', style: 'font-size:12px' }, label), (() => { const s = h('select', null, ...opts.map(([v, t]) => h('option', { value: v, selected: String(st[key]) === String(v) }, t))); s.onchange = () => { st[key] = isNaN(+s.value) ? s.value : +s.value; }; return s; })());
       const seedIn = h('input', { type: 'text', placeholder: 'aléatoire', value: st.seed, style: 'width:110px' }); seedIn.oninput = () => { st.seed = seedIn.value; };
       body.append(
@@ -196,10 +196,7 @@ const Setup = {
               h('label', { style: 'display:flex;flex-direction:column;gap:3px' }, h('span', { class: 'muted', style: 'font-size:12px' }, 'Graine'), seedIn)),
               (() => { const cb = h('input', { type: 'checkbox', id: 'ng-mtn' }); cb.checked = st.mountainsBlock; cb.onchange = () => { st.mountainsBlock = cb.checked; };
                 const lab = h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;cursor:pointer' }, cb, h('span', null, 'Montagnes infranchissables sans route', h('div', { class: 'dim', style: 'font-size:11.5px' }, 'Seuls les volants, les montagnards (nains…) et les ingénieurs y passent ; une route ouvre le col à tous.')));
-                return lab; })(),
-              // (0.31.78) les sorts de départ sont tirés au hasard, sauf si le joueur veut les choisir (la case reste cochée d'une partie à l'autre)
-              (() => { const cb = h('input', { type: 'checkbox', id: 'ng-spells' }); cb.checked = !!App.prefs.pickSpells; cb.onchange = () => App.setPref('pickSpells', cb.checked);
-                return h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;cursor:pointer' }, cb, h('span', null, 'Choisir mes sorts de départ', h('div', { class: 'dim', style: 'font-size:11.5px' }, 'Sinon, ils sont tirés au hasard.'))); })()))),
+                return lab; })()))),
       );
       const used = Setup.picks(st);
       const pc = $('#ng-picks'); if (pc) pc.innerHTML = 'Choix utilisés : <b class="' + (used === 11 ? 'ok' : 'danger') + '">' + used + ' / 11</b>';
@@ -247,11 +244,13 @@ const Setup = {
     st.race = w.race;   // (0.31.78) chaque sorcier a son peuple
     Setup.fixRace(st);
   },
-  // la race n'est pas du plan de départ (Myrrien pris ou rendu) : celle qui va le mieux avec les livres
-  fixRace(st) {
-    const plane = st.retorts.includes('myrran') ? 'myrror' : 'arcanus';
-    if (DATA.races[st.race] && DATA.races[st.race].plane === plane) return;
-    st.race = U.max(Object.values(DATA.races).filter(r => r.plane === plane), r => Game.raceLean(st, r.id)).id;
+  // (0.31.79) comme dans Master of Magic : un Myrrien peut mener tous les peuples, les autres ceux d'Arcanus seulement
+  racesFor(myr) { const on = p => Object.values(DATA.races).filter(r => r.plane === p); return myr ? on('myrror').concat(on('arcanus')) : on('arcanus'); },
+  // la race interdite (Myrrien rendu) laisse la place à celle qui va le mieux avec les livres ; prendre Myrrien propose un peuple du Miroir
+  fixRace(st, toMyrror) {
+    const myr = st.retorts.includes('myrran'), r0 = DATA.races[st.race];
+    if (r0 && (r0.plane === 'myrror' ? myr : !toMyrror)) return;
+    st.race = U.max(Object.values(DATA.races).filter(r => r.plane === (myr ? 'myrror' : 'arcanus')), r => Game.raceLean(st, r.id)).id;
   },
   picks(st) { return U.sum(Object.values(st.books)) + U.sum(st.retorts, r => DATA.retorts[r].cost); },
   setBooks(st, realm, n, render) {
@@ -335,7 +334,7 @@ const Setup = {
   },
   launch(st, m) {
     if (Setup.picks(st) !== 11 || !String(st.name || '').trim()) return;
-    const slots = App.prefs.pickSpells ? Setup.spellSlots(st) : [];   // sans l'option : aucun choix transmis, le moteur tire tout
+    const slots = st.retorts.includes('vocation') ? Setup.spellSlots(st) : [];   // (0.31.79) sans le don Vocation : aucun choix transmis, le moteur tire tout
     if (slots.length && !st.spellsDone) { Setup.spellPicker(st, slots, () => { st.spellsDone = true; Setup.launch(st, m); }); return; }
     st.spellsDone = false;
     const startSpells = {}; for (const sl of slots) (startSpells[sl.realm] = startSpells[sl.realm] || {})[sl.rarity] = Setup.slotPicks(st, sl).slice();
