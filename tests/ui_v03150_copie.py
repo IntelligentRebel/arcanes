@@ -41,7 +41,10 @@ async def main():
         # 2. copie incomplète : l'avertissement nomme les fichiers
         ctx = await b.new_context(viewport={'width': 1400, 'height': 900}, locale='de-DE')
         pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('file://' + bad + '/index.html'); await pg.wait_for_timeout(5000)
+        await pg.goto('file://' + bad + '/index.html')
+        for _ in range(50):   # la vérification lit tous les fichiers : plus ou moins long selon la machine
+            await pg.wait_for_timeout(500)
+            if await pg.evaluate("() => !!document.querySelector('.update-modal')"): break
         txt = await pg.evaluate("() => { const m = document.querySelector('.update-modal'); return m ? m.textContent : ''; }")
         ok('Unvollständige Kopie' in txt, 'copie incomplète : avertissement traduit (%r)' % txt[:60])
         for f in ('assets/portraits.png', 'assets/falls/banished_aldoran.jpg', 'lang/de.js'):

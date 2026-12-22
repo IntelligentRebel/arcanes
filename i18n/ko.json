@@ -4703,6 +4703,8 @@
 "Graine": "시드",
 "Montagnes infranchissables sans route": "도로 없이는 넘을 수 없는 산",
 "Seuls les volants, les montagnards (nains…) et les ingénieurs y passent ; une route ouvre le col à tous.": "비행 유닛, 산악인(드워프 등), 공병만 지나갈 수 있다. 도로를 놓으면 모든 유닛이 고갯길을 지난다.",
+"Choisir mes sorts de départ": "시작 주문 직접 고르기",
+"Sinon, ils sont tirés au hasard.": "고르지 않으면 무작위로 정해진다.",
 "Choix utilisés : <b class=\"{0}\">{1} / 11</b>": "사용한 선택: <b class=\"{0}\">{1} / 11</b>",
 "Protection, guérison et foi. Renforce vos troupes (Héroïsme, Arme bénie, Prière, Invulnérabilité), les soigne (Guérison, Guérison de masse), fait prospérer les cités (Prospérité, Source de vie, Consécration) et frappe morts-vivants et démons (Exorcisme, Parole sacrée). Peu de dégâts directs ; des créatures rares mais nobles (Licornes, Ange, Archange).": "보호, 치유, 신앙. 병력을 강화하고(영웅심, 신성한 무기, 기도, 무적), 치료하고(치유, 대규모 치유), 도시를 번영시키며(번영, 생명의 샘, 축성), 언데드와 악마를 친다(악 퇴치, 성스러운 말씀). 직접 피해는 적지만 희귀하고 고귀한 생물이 있다(유니콘, 천사, 대천사).",
 "Nécromancie et malédictions. Lève des morts-vivants (Squelettes, Goules, Spectres, Animation des morts), affaiblit ou tue sans combattre (Faiblesse, Sommeil noir, Drain de vie, Mot de mort), ruine les cités adverses (Famine, Pestilence, Terres maudites) et invoque des démons (Seigneur démon). Ses troupes craignent la magie de Vie.": "강령술과 저주. 언데드를 일으키고(스켈레톤, 구울, 망령, 시체 소생), 싸우지 않고 약화시키거나 죽이며(약화, 검은 잠, 생명력 흡수, 죽음의 말), 적 도시를 망치고(기근, 역병, 저주받은 땅) 악마를 소환한다(악마 군주). 이 병력은 생명 마법을 두려워한다.",

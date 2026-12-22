@@ -148,7 +148,7 @@ const Setup = {
         const el = h('div', { class: 'w' + (chosen ? ' on' : '') }, pc, h('div', { style: 'font-size:12px' }, w.name), h('div', { class: 'wbooks', style: 'display:flex;gap:1px;justify-content:center;margin-top:2px' }, ...REALMS5.flatMap(r => Array.from({ length: w.books[r] || 0 }, () => h('span', { class: r, style: 'width:4px;height:8px;background:' + REALM_COLORS[r] + ';' + UI.solid(REALM_COLORS[r]) + 'display:inline-block' })))));
         el.onclick = () => { Setup.applyPreset(st, i); render(); };
         PortraitAnim.attach(pc, w.portrait, chosen ? null : { hover: el });   // (0.31.48) le sorcier choisi s'anime, les autres au survol
-        UI.tipOn(el, () => '<h4>' + w.name + '</h4>' + REALMS5.filter(r => w.books[r]).map(r => w.books[r] + ' ' + REALM_NAMES[r]).join(', ') + (w.retorts.length ? '<br>' + w.retorts.map(r => DATA.retorts[r].name).join(', ') : ''));
+        UI.tipOn(el, () => '<h4>' + w.name + '</h4>' + REALMS5.filter(r => w.books[r]).map(r => w.books[r] + ' ' + REALM_NAMES[r]).join(', ') + (w.retorts.length ? '<br>' + w.retorts.map(r => DATA.retorts[r].name).join(', ') : '') + '<br>' + DATA.races[w.race].name);
         pick.append(el);
       });
       // personnalisation
@@ -196,7 +196,10 @@ const Setup = {
               h('label', { style: 'display:flex;flex-direction:column;gap:3px' }, h('span', { class: 'muted', style: 'font-size:12px' }, 'Graine'), seedIn)),
               (() => { const cb = h('input', { type: 'checkbox', id: 'ng-mtn' }); cb.checked = st.mountainsBlock; cb.onchange = () => { st.mountainsBlock = cb.checked; };
                 const lab = h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;cursor:pointer' }, cb, h('span', null, 'Montagnes infranchissables sans route', h('div', { class: 'dim', style: 'font-size:11.5px' }, 'Seuls les volants, les montagnards (nains…) et les ingénieurs y passent ; une route ouvre le col à tous.')));
-                return lab; })()))),
+                return lab; })(),
+              // (0.31.78) les sorts de départ sont tirés au hasard, sauf si le joueur veut les choisir (la case reste cochée d'une partie à l'autre)
+              (() => { const cb = h('input', { type: 'checkbox', id: 'ng-spells' }); cb.checked = !!App.prefs.pickSpells; cb.onchange = () => App.setPref('pickSpells', cb.checked);
+                return h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;cursor:pointer' }, cb, h('span', null, 'Choisir mes sorts de départ', h('div', { class: 'dim', style: 'font-size:11.5px' }, 'Sinon, ils sont tirés au hasard.'))); })()))),
       );
       const used = Setup.picks(st);
       const pc = $('#ng-picks'); if (pc) pc.innerHTML = 'Choix utilisés : <b class="' + (used === 11 ? 'ok' : 'danger') + '">' + used + ' / 11</b>';
@@ -241,12 +244,14 @@ const Setup = {
     st.mode = 'preset'; st.preset = i; st.name = w.name; st.portrait = w.portrait;
     st.books = Object.assign({ life: 0, death: 0, chaos: 0, nature: 0, sorcery: 0 }, w.books);
     st.retorts = w.retorts.slice();
+    st.race = w.race;   // (0.31.78) chaque sorcier a son peuple
     Setup.fixRace(st);
   },
+  // la race n'est pas du plan de départ (Myrrien pris ou rendu) : celle qui va le mieux avec les livres
   fixRace(st) {
-    const myr = st.retorts.includes('myrran');
-    if (!myr && DATA.races[st.race].plane === 'myrror') st.race = 'highmen';
-    if (myr && DATA.races[st.race].plane !== 'myrror') st.race = 'darkelf';
+    const plane = st.retorts.includes('myrran') ? 'myrror' : 'arcanus';
+    if (DATA.races[st.race] && DATA.races[st.race].plane === plane) return;
+    st.race = U.max(Object.values(DATA.races).filter(r => r.plane === plane), r => Game.raceLean(st, r.id)).id;
   },
   picks(st) { return U.sum(Object.values(st.books)) + U.sum(st.retorts, r => DATA.retorts[r].cost); },
   setBooks(st, realm, n, render) {
@@ -330,7 +335,7 @@ const Setup = {
   },
   launch(st, m) {
     if (Setup.picks(st) !== 11 || !String(st.name || '').trim()) return;
-    const slots = Setup.spellSlots(st);
+    const slots = App.prefs.pickSpells ? Setup.spellSlots(st) : [];   // sans l'option : aucun choix transmis, le moteur tire tout
     if (slots.length && !st.spellsDone) { Setup.spellPicker(st, slots, () => { st.spellsDone = true; Setup.launch(st, m); }); return; }
     st.spellsDone = false;
     const startSpells = {}; for (const sl of slots) (startSpells[sl.realm] = startSpells[sl.realm] || {})[sl.rarity] = Setup.slotPicks(st, sl).slice();

@@ -15,12 +15,12 @@ async def settle(pg, n=60):
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        pg = await b.new_page(viewport={'width': 1400, 'height': 860})
+        pg = await b.new_page(locale='fr-FR', viewport={'width': 1400, 'height': 860})
         errors = []
         pg.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type == 'error' else None)
         pg.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
         await pg.goto('file://' + os.path.join(ROOT, 'dist', 'arcanes', 'index.html'))
-        await pg.wait_for_timeout(900)
+        await pg.wait_for_selector('.title-screen', timeout=30000); await pg.wait_for_timeout(300)
         # écran de création : l'option de la Crise
         print('SETUP', await pg.evaluate("""() => { Setup.newGame(); const s = [...document.querySelectorAll('.modal label')].find(l => /La Crise/.test(l.textContent)); const r = s ? [...s.querySelectorAll('option')].map(o => o.textContent) : null; UI.closeAll(); return r; }"""))
         info = await pg.evaluate("""() => {

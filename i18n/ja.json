@@ -4703,6 +4703,8 @@
 "Graine": "シード",
 "Montagnes infranchissables sans route": "道路のない山は通行不可",
 "Seuls les volants, les montagnards (nains…) et les ingénieurs y passent ; une route ouvre le col à tous.": "通行できるのは飛行ユニット、山岳民(ドワーフなど)、技師だけです。道路があれば誰でも峠を越えられます。",
+"Choisir mes sorts de départ": "初期呪文を自分で選ぶ",
+"Sinon, ils sont tirés au hasard.": "選ばない場合はランダムで決まる。",
 "Choix utilisés : <b class=\"{0}\">{1} / 11</b>": "使用したポイント:<b class=\"{0}\">{1} / 11</b>",
 "Protection, guérison et foi. Renforce vos troupes (Héroïsme, Arme bénie, Prière, Invulnérabilité), les soigne (Guérison, Guérison de masse), fait prospérer les cités (Prospérité, Source de vie, Consécration) et frappe morts-vivants et démons (Exorcisme, Parole sacrée). Peu de dégâts directs ; des créatures rares mais nobles (Licornes, Ange, Archange).": "守り、癒し、信仰。部隊を強化し(英雄化、聖なる武器、祈り、不死身)、癒し(治癒、集団治癒)、都市を繁栄させ(繁栄、生命の流れ、聖別)、アンデッドとデーモンを討つ(邪悪退散、聖なる言葉)。直接ダメージは少なく、希少だが高貴な生物(ユニコーン、天使、大天使)を擁する。",
 "Nécromancie et malédictions. Lève des morts-vivants (Squelettes, Goules, Spectres, Animation des morts), affaiblit ou tue sans combattre (Faiblesse, Sommeil noir, Drain de vie, Mot de mort), ruine les cités adverses (Famine, Pestilence, Terres maudites) et invoque des démons (Seigneur démon). Ses troupes craignent la magie de Vie.": "死霊術と呪い。アンデッドを蘇らせ(スケルトン、グール、レイス、死者操術)、戦わずして弱らせ殺し(衰弱、黒き眠り、生命吸収、死の言葉)、敵の都市を荒廃させ(飢饉、疫病、呪われた大地)、デーモンを召喚する(デーモンロード)。配下は生命の魔法を恐れる。",

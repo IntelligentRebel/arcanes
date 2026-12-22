@@ -28,7 +28,7 @@ async def main():
         b = await p.chromium.launch(); ctx = await b.new_context(viewport={'width': 1400, 'height': 900}, locale='fr-FR')
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://127.0.0.1:%d/index.html' % port); await pg.wait_for_timeout(2500)
-        await pg.evaluate("() => { Sfx.play = () => {}; Music.jingle = () => true; UI.closeAll(); Setup.newGame(); }")
+        await pg.evaluate("() => { Sfx.play = () => {}; Music.jingle = () => true; UI.closeAll(); App.setPref('pickSpells', true); /* (0.31.78) une option */ Setup.newGame(); }")
         await pg.wait_for_timeout(600)
         # un sorcier de 6 livres de Vie et 5 de Nature : 2 communs et 2 peu communs de Nature, 2 communs, 2 peu communs et 1 rare de Vie
         r = await pg.evaluate("""() => { const btn = document.querySelector('#ng-go'); const books = document.querySelectorAll('.bookrow'); return { go: !!btn, rows: books.length }; }""")

@@ -6,7 +6,7 @@ SHOTS = os.path.join(ROOT, 'tests', 'shots')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        pg = await b.new_page(viewport={'width': 1600, 'height': 940})
+        pg = await b.new_page(locale='fr-FR', viewport={'width': 1600, 'height': 940})
         errors = []
         pg.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type in ('error', 'warning') else None)
         pg.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))

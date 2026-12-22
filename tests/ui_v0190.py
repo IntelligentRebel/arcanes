@@ -8,12 +8,12 @@ SHOTS = os.path.join(ROOT, 'tests', 'shots')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        pg = await b.new_page(viewport={'width': 1500, 'height': 1000})
+        pg = await b.new_page(locale='fr-FR', viewport={'width': 1500, 'height': 1000})
         errors = []
         pg.on('console', lambda m: errors.append(m.type + ': ' + m.text) if m.type == 'error' else None)
         pg.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
         await pg.goto('file://' + os.path.join(ROOT, 'dist', 'arcanes', 'index.html'))
-        await pg.wait_for_timeout(900)
+        await pg.wait_for_selector('.title-screen', timeout=30000); await pg.wait_for_timeout(300)
         await pg.evaluate("Setup.newGame()")
         await pg.wait_for_timeout(400)
         print('OPTIONS', await pg.evaluate("[...document.querySelectorAll('select option')].filter(o => ['easy','normal','hard','hardcore'].includes(o.value)).map(o => o.textContent)"))
