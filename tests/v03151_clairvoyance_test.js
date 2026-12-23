@@ -4,8 +4,9 @@ const { loadEngine } = require('./load');
 const E = loadEngine(); E.AI.LAB = false; const { Game, Intel, Spells, Turn, Move } = E;
 const ok = (c, m) => { console.log((c ? 'OK   ' : 'ÉCHEC') + ' ' + m); if (!c) process.exitCode = 1; };
 (async () => {
-  const g = Game.newGame({ seed: 11, mapW: 60, mapH: 40, opponents: 3, difficulty: 'normal', crisis: 'off', finale: 'off', human: { name: 'X', portrait: 0, books: { sorcery: 6 }, retorts: [], race: 'highmen' } });
+  const g = Game.newGame({ seed: 12, mapW: 60, mapH: 40, opponents: 3, difficulty: 'normal', crisis: 'off', finale: 'off', human: { name: 'X', portrait: 0, books: { sorcery: 6 }, retorts: [], race: 'highmen' } });
   for (let t = 0; t < 40; t++) await Turn.endTurn(g);
+  ok(!g.over, "la partie du test est toujours en cours");
   const me = g.players.find(p => p.human), rivals = g.players.filter(p => p !== me && p.alive);
   for (const o of rivals) me.contact[o.id] = true;
   const o = rivals.reduce((a, b) => E.Cities.ofPlayer(g, b.id).length > E.Cities.ofPlayer(g, a.id).length ? b : a);

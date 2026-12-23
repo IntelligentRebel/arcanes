@@ -291,7 +291,7 @@ Object.assign(AI, {
     let best = null, bs = -1;
     if (defs.length) {
       const e = Cities.econ(game, c), budget = 360;
-      // (à l'essai, tmemo) la même troupe, en même nombre et avec les mêmes armes, contre la même cité le même tour : l'épreuve faite pour une
+      // (tmemo, retenu par le banc 29 : même score, parties plus courtes) la même troupe, en même nombre et avec les mêmes armes, contre la même cité le même tour : l'épreuve faite pour une
       // cité vaut pour les suivantes. Trois combats par troupe et par cité prenaient la moitié du tour en Hardcore.
       let memo = null;
       if (AI.feat(pl, 'tmemo', 3)) { const mk = game.turn + ':' + tg.plane + ',' + tg.x + ',' + tg.y; memo = AI._tmemo.get(pl); if (!memo || memo.key !== mk) AI._tmemo.set(pl, memo = { key: mk, sc: new Map() }); }

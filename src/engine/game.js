@@ -1,7 +1,7 @@
 'use strict';
 // État de la partie, actions du joueur, combats, lieux de pouvoir, héros et trésors.
 
-const GAME_VERSION = '0.31.79';
+const GAME_VERSION = '0.31.80';
 const FORTRESS_DISMANTLE = 10; // tours pour démanteler une forteresse conquise
 
 const Game = {
@@ -82,7 +82,7 @@ const Game = {
     for (let i = 0; i < N; i++) {
       const w = Game.onPlane(pick[i], toMyrror.has(pick[i]) ? 1 : 0, old);
       const myrran = w.retorts.includes('myrran');
-      const races = Object.values(DATA.races).filter(r => r.plane === (myrran ? 'myrror' : 'arcanus'));
+      const races = Game.racesOf(w, myrran ? 'myrror' : 'arcanus');
       all.push({ name: w.name, portrait: w.portrait, books: w.books, retorts: w.retorts, race: game.rng.weighted(races, r => Game.raceLean(w, r.id)).id, human: false, color: PLAYER_COLORS[i + 1], personality: game.rng.pick(['expansionist', 'militarist', 'perfectionist', 'maniac', 'balanced']) });
     }
     // la difficulté ne donne aucun avantage à l'IA : elle joue plus ou moins bien. En Facile seulement, le joueur part plus riche.
@@ -125,6 +125,8 @@ const Game = {
     barbarian: { chaos: 1, nature: 1 }, gnoll: { death: 1, chaos: 1 }, orc: { chaos: 2, death: 1 }, lizardman: { nature: 1, death: 1 }, klackon: { nature: 1, chaos: 1 },
     darkelf: { death: 2, sorcery: 1, chaos: 1 }, beastmen: { nature: 1, chaos: 1, death: 1 }, draconian: { chaos: 2, sorcery: 1 }, dwarf: { life: 1, nature: 1 }, troll: { nature: 2, death: 1 },
   },
+  // (0.31.80) un rival ne mène jamais un peuple étranger à tous ses livres (plus de Hauts-Hommes pour un nécromancien pur)
+  racesOf(w, plane) { const l = Object.values(DATA.races).filter(r => r.plane === plane), ok = l.filter(r => Game.raceLean(w, r.id) > 1); return ok.length ? ok : l; },
   raceLean(w, race) { const a = Game.RACE_REALMS[race] || {}, b = w.books || {}; let s = 1; for (const k in a) s += a[k] * (b[k] || 0) / 6; return s; },
   // ce qui fait pencher un sorcier vers Myrror : la Mort, un peu le Chaos, l'aptitude Myrrien ; la Vie le retient sur Arcanus
   // (0.31.60) un natif de Myrror (Zirrakh) y retourne presque toujours
