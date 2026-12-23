@@ -311,3 +311,37 @@ Object.assign(AI, {
     return best;
   },
 });
+
+// ---------- (0.31.81, banc 29) les meilleurs corps du peuple : une ville d'armes pour savoir les former, puis les vétérans promus ----------
+// Mesuré ensemble au banc 29 (360 parties) : 31 % de ces troupes au tour 200 au lieu de 2 %, scores inchangés (-13 +- 32). Dès Normale.
+Object.assign(AI, {
+  // la ville d'armes : la cité la plus productive, gardée tant qu'elle est à nous
+  armsCity(game, pl) {
+    const cs = Cities.ofPlayer(game, pl.id).filter(c => Game.topCorps(c.race).length); if (!cs.length) return null;
+    const cur = pl.aiArms != null && cs.find(c => c.id === pl.aiArms); if (cur) return cur;
+    const best = U.max(cs, c => Cities.econ(game, c).prod + (c.fortress ? 5 : 0)); pl.aiArms = best.id; return best;
+  },
+  // dès le tour 40, au calme et gardée, elle bâtit d'abord ce qui manque au corps le plus proche
+  armsBuild(game, pl, c) {
+    if (pl.human || game.turn < 40 || !AI.feat(pl, 'promo') || AI.threatNear(game, pl, c) > 0) return null;
+    if (!Units.at(game, c.plane, c.x, c.y).some(u => u.owner === c.owner && !u.hero && !u.summoned && Game.isTroop(u.type)) || AI.armsCity(game, pl) !== c) return null;
+    const no = DATA.races[c.race].cannotBuild || [];
+    const missing = t => { const out = [], add = b => { if (c.buildings[b] || out.includes(b)) return true; const d = DATA.buildings[b]; if (!d || !(d.requires || []).every(add)) return false; out.push(b); return true; }; return (DATA.units[t].requires || []).every(add) && !out.some(b => no.includes(b)) ? out : null; };
+    let best = null; for (const t of Game.topCorps(c.race)) { const m = missing(t); if (!m) continue; const cost = U.sum(m, b => DATA.buildings[b].cost); if (!best || cost < best.cost) best = { m, cost }; }
+    const b = best && best.m.find(x => Cities.canBuild(game, c, x)); return b ? { type: 'building', id: b } : null;
+  },
+  // deux promotions par tour au plus, vers le corps le plus fort, en gardant 150 d'or
+  promoteVeterans(game, pl) {
+    const known = Game.knownCorps(game, pl.id), f = t => Units.strength(game, { type: t, ench: [], xp: 0, weapon: 0, owner: pl.id, dmg: 0 }); if (!Object.keys(known).length) return;
+    let n = 0;
+    for (const c of Cities.ofPlayer(game, pl.id)) {
+      if (!c.buildings.barracks) continue;
+      for (const u of Units.at(game, c.plane, c.x, c.y)) {
+        if (n >= 2) return;
+        if (u.owner !== pl.id || !known[DATA.units[u.type].race] || Game.topCorps(DATA.units[u.type].race).includes(u.type)) continue;
+        const o = U.max(Game.promoteOptions(game, u, known).filter(x => known[DATA.units[u.type].race].includes(x.type)), x => f(x.type));
+        if (o && pl.gold >= o.cost + 150 && Game.promote(game, u.id, o.type).ok) n++;
+      }
+    }
+  },
+});

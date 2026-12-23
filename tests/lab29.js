@@ -1,4 +1,5 @@
 'use strict';
+// (0.31.81) la règle promo et la ville d'armes sont entrées dans le jeu (Game.promoteOptions, AI.promoteVeterans, AI.armsBuild) : ne plus rejouer ce banc sur un moteur récent
 // Banc 29 : des règles à l'essai, posées sur le moteur par le banc seulement. Le jeu ne contient rien de tout cela.
 //   cap    : au-delà de 6 troupes, plus 2 par cité, chaque troupe de plus coûte 1 or par tour, puis 2 (de petites armées)
 //   promo  : dans une cité à soi qui a une caserne, une troupe vétérane devient, contre de l'or, une troupe d'élite de son peuple ;

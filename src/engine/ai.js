@@ -40,6 +40,7 @@ const AI = {
   feat(pl, name, min = 1) { return AI.lvl(pl) >= min && !(AI.PENDING[name] && !AI.LAB) && !(AI.EXP && AI.EXP['no_' + name]) && !(pl && pl.aiExp && pl.aiExp['no_' + name]); },
   async takeTurn(game, pl) {
     if (!pl.alive) return;
+    if (AI.feat(pl, 'promo')) AI.promoteVeterans(game, pl);
     Intel.refresh(game, pl);
     AI.planReview(game, pl);
     AI.manageEconomy(game, pl);
@@ -141,6 +142,7 @@ const AI = {
   },
   chooseProduction(game, c) {
     const pl = game.players[c.owner]; if (!pl) return { type: 'tradeGoods' };
+    { const b = AI.armsBuild(game, pl, c); if (b) return b; }
     const e = Cities.econ(game, c);
     const N = e.citizens;
     const garrison = Units.at(game, c.plane, c.x, c.y).filter(u => u.owner === c.owner);

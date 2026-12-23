@@ -653,8 +653,8 @@ const App = {
     b('Sentinelle', Keys.badge('sentry'), () => { for (const u of sel) { u.status = 'sentry'; u.path = null; } App.selectNext(); });
     { const on = sel.every(u => u.status === 'patrol' && u.patrol);
       b(on ? 'Lever la patrouille' : 'Patrouiller', Keys.badge('patrol'), () => App.patrolDialog(sel), true, on ? 'primary' : '', on ? 'La pile garde une zone de ' + sel[0].patrol.r + ' cases autour de son poste : elle ne l\'attaquera plus d\'elle-même' : 'Garder une zone : au début de vos tours, la pile attaque d\'elle-même les ennemis qui y entrent, si elle les atteint et que ses chances sont bonnes'); }
-    const promo = sel.length === 1 ? Game.promoteOptions(game, sel[0]) : [];
-    if (promo.length) b('Promouvoir', null, () => App.promoteDialog(sel[0]), true, '', 'Ce vétéran peut être rééquipé en unité supérieure, en gardant son grade');
+    const promo = city && city.owner === App.pid ? sel.filter(u => Game.promoteOptions(game, u).length) : [];
+    if (promo.length) b('Promouvoir', null, () => App.promoteDialog(promo), true, '', 'Un vétéran peut rejoindre un meilleur corps de son peuple, contre de l\'or');
     const hero = sel.find(u => u.hero && !u.avatar);
     if (hero && city && city.owner === App.pid) {
       if (hero.status === 'governor' && hero.govCity === city.id) b('Relever', null, () => { hero.status = ''; hero.govCity = null; UI.toast(U.esc(hero.hero.name) + ' n\'est plus gouverneur de ' + U.esc(city.name) + '.'); App.refresh(); }, true, '', 'Retirer à ce héros le gouvernement de la cité');
@@ -1273,16 +1273,27 @@ const App = {
     App.refresh();
     setTimeout(() => App.selectNext(), 200);
   },
-  promoteDialog(u) {
-    const game = App.game, opts = Game.promoteOptions(game, u), pl = App.me();
-    const list = h('div', { class: 'list' });
-    const m = UI.modal({ title: 'Promotion : ' + Units.label(u), width: 520, body: h('div', null, h('p', { class: 'muted', style: 'margin-bottom:8px' }, 'Le grade (' + Units.levelInfo(game, u).name + ') et l\'expérience sont conservés ; l\'unité ne bouge plus ce tour-ci.'), list) });
-    for (const o of opts) {
-      const d = DATA.units[o.type], ok = pl.gold >= o.cost;
-      list.append(h('div', { class: 'row' + (ok ? '' : ' disabled'), onclick: () => { if (!ok) return; const r = Game.promote(game, u.id, o.type); if (!r.ok) UI.toast(r.why, 'warn'); else Sfx.play('build'); m.close(); App.refresh(); } },
-        spriteCanvas('unit:' + o.type, 36), h('div', { class: 'grow' }, h('div', { class: 't1' }, d.name), h('div', { class: 't2' }, 'Attaque ' + d.melee + (d.ranged ? ' · tir ' + d.ranged : '') + ' · défense ' + d.def + ' · PV ' + Units.baseHp(d) + ' × ' + d.figures)),
-        h('div', { class: ok ? 'gold' : 'danger' }, o.cost + ' or')));
-    }
+  // une ou plusieurs unités : chacune, avec les corps qu'elle peut rejoindre
+  promoteDialog(units, after) {
+    const game = App.game, pl = App.me(), ids = units.map(u => u.id), city = Cities.at(game, units[0].plane, units[0].x, units[0].y), list = h('div', { class: 'list promo' });
+    const m = UI.modal({ title: units.length === 1 ? 'Promotion : ' + Units.label(units[0]) : 'Vétérans à promouvoir : ' + city.name, width: 540, onClose: () => { if (after) after(); }, body: h('div', null, h('p', { class: 'muted', style: 'margin-bottom:8px' }, 'Une unité promue ne bouge plus ce tour-ci. Votre trésor : ', h('b', { class: 'gold', id: 'promo-gold' }), '.'), list) });
+    const render = () => {
+      list.textContent = ''; $('#promo-gold').textContent = U.fmt(pl.gold) + ' or'; let n = 0;
+      for (const u of ids.map(id => game.units[id]).filter(Boolean)) {
+        const opts = Game.promoteOptions(game, u); if (!opts.length) continue; n++;
+        if (ids.length > 1) list.append(h('h4', { class: 'gold', style: 'margin:10px 0 2px;font-size:13px' }, Units.label(u) + ' · ' + Units.levelInfo(game, u).name));
+        for (const o of opts) {
+          const d = DATA.units[o.type], ok = pl.gold >= o.cost;
+          const el = h('div', { class: 'row' + (ok ? '' : ' disabled'), onclick: () => { if (!ok) return; const r = Game.promote(game, u.id, o.type); if (!r.ok) UI.toast(r.why, 'warn'); else Sfx.play('build'); MapView.bumpVis(); App.refresh(); if (ids.length > 1) render(); else m.close(); } },
+            spriteCanvas('unit:' + o.type, 36), h('div', { class: 'grow' }, h('div', { class: 't1' }, d.name), h('div', { class: 't2' }, 'Attaque ' + d.melee + (d.ranged ? ' · tir ' + d.ranged : '') + ' · défense ' + d.def + ' · PV ' + Units.baseHp(d) + ' × ' + d.figures),
+              h('div', { class: 't2' }, o.full ? 'Effectif complet, moitié de l\'expérience' : 'Grade conservé')),
+            h('div', { class: ok ? 'gold' : 'danger' }, o.cost + ' or'));
+          UI.tipOn(el, () => UI.unitTip(Object.assign({}, u, { type: o.type, xp: o.full ? Math.floor(u.xp / 2) : u.xp, dmg: 0, weapon: Units.weaponFor(o.type, u.weapon) }), game)); list.append(el);
+        }
+      }
+      if (!n) m.close();
+    };
+    render();
   },
   governDialog(hero, city) {
     const game = App.game;

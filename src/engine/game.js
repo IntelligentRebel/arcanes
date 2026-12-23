@@ -1,7 +1,7 @@
 'use strict';
 // État de la partie, actions du joueur, combats, lieux de pouvoir, héros et trésors.
 
-const GAME_VERSION = '0.31.80';
+const GAME_VERSION = '0.31.81';
 const FORTRESS_DISMANTLE = 10; // tours pour démanteler une forteresse conquise
 
 const Game = {
@@ -637,6 +637,8 @@ const Game = {
 
   // ---------- début de tour d'un joueur ----------
   startTurnFor(game, pl) {
+    // les premiers vétérans à promouvoir de la partie : le joueur l'apprend, une seule fois
+    if (pl.human && !pl.promoSeen && game.turn > 1) { const c = Cities.ofPlayer(game, pl.id).find(x => Game.promotable(game, x).length); if (c) { pl.promoSeen = game.turn; Game.log(game, pl.id, c.name + ' : des vétérans peuvent rejoindre un meilleur corps (écran de la cité, « Promouvoir »).', { city: c.id }); } }
     pl.skillLeft = Magic.totalSkill(game, pl);
     // l'incantation en cours prend d'abord ce qu'il lui faut de la compétence du tour ; le reste sert à d'autres sorts dans la foulée
     // (rien ne s'accumule d'un tour à l'autre). Figé par l'Arrêt du temps d'un autre, le sorcier n'avance pas.
@@ -1403,19 +1405,46 @@ const Game = {
     Halberdiers: ['Pikemen'], Bowmen: ['Longbowmen', 'Horsebowmen', 'Rangers'], Slingers: [], Javelineers: [], Cavalry: ['Paladins', 'Elven Lords', 'Wolf Riders'],
     Shamans: ['Priests'], Magicians: ['Warlocks'],
   },
-  promoteOptions(game, u) {
-    if (!u || u.hero || !Units.isNormal(u) || Units.levelIndex(game, u) < 2) return [];
+  // (0.31.81, mesuré au banc 29) les meilleurs corps d'un peuple : au moins une fois et demie la force de ses épéistes
+  _corps: {},
+  topCorps(race) {
+    if (Game._corps[race]) return Game._corps[race];
+    const g = { players: [], units: {}, cities: {}, turn: 0 }, f = t => Units.strength(g, { type: t, ench: [], xp: 0, weapon: 0, owner: -1, dmg: 0 });
+    const l = (DATA.races[race] ? DATA.races[race].units : []).filter(t => { const d = DATA.units[t]; return Game.isTroop(t) && !d.abilities.siegeOnly && t !== 'Catapult' && (d.melee >= 2 || d.ranged >= 2); });
+    const sw = l.find(t => DATA.units[t].en === 'Swordsmen') || l[0]; if (!sw) return Game._corps[race] = [];
+    const s = new Map(l.map(t => [t, f(t)]));
+    return Game._corps[race] = l.filter(t => s.get(t) >= 1.5 * s.get(sw)).sort((a, b) => s.get(b) - s.get(a));
+  },
+  isTroop(t) { const d = DATA.units[t]; return !!d && d.race !== 'fantastic' && d.race !== 'hero' && !d.sailing && !d.abilities.createOutpost && !d.abilities.construction && !d.abilities.scout; },
+  // les meilleurs corps que l'empire sait former quelque part, peuple par peuple
+  knownCorps(game, pid) {
+    const by = {};
+    for (const c of Cities.ofPlayer(game, pid)) for (const t of Game.topCorps(c.race)) if (!(by[c.race] || []).includes(t) && Cities.canBuildUnit(game, c, t)) (by[c.race] = by[c.race] || []).push(t);
+    return by;
+  },
+  isVeteran(game, u) { return Units.levelIndex(game, u) >= 2; },
+  // deux chemins : la cité forme elle-même la troupe visée (liste PROMOTE : prix doux, expérience gardée) ; ou bien une caserne suffit,
+  // pour l'un des meilleurs corps que l'empire sait former (full : effectif complet, mais la moitié de l'expérience seulement)
+  promoteOptions(game, u, known) {
+    if (!u || u.hero || !Units.isNormal(u) || !Game.isVeteran(game, u)) return [];
     const c = Cities.at(game, u.plane, u.x, u.y);
     if (!c || c.owner !== u.owner) return [];
     const d = DATA.units[u.type], race = DATA.races[d.race];
     const targets = Game.PROMOTE[d.en] || [];
     if (!race) return [];
     const e = Cities.econ(game, c);
-    return race.units.filter(t => targets.includes(DATA.units[t].en) && Cities.canBuildUnit(game, c, t)).map(t => {
+    const out = race.units.filter(t => targets.includes(DATA.units[t].en) && Cities.canBuildUnit(game, c, t)).map(t => {
       const diff = Cities.unitCost(game, c, t, e) - Cities.unitCost(game, c, u.type, e);
       return { type: t, cost: Math.max(20, Math.round(diff * 2 / 5) * 5) };
     });
+    if (c.buildings.barracks && Game.isTroop(u.type) && !Game.topCorps(d.race).includes(u.type)) {
+      const l = (known || Game.knownCorps(game, u.owner))[d.race] || [], far = d.ranged > 0, same = l.filter(t => DATA.units[t].ranged > 0 === far);   // un tireur reste tireur, si possible
+      for (const t of same.length ? same : l) if (!out.some(o => o.type === t)) out.push({ type: t, cost: Math.max(40, 2 * (DATA.units[t].cost - d.cost)), full: true });
+    }
+    return out;
   },
+  // les unités d'une cité qui ont une promotion à prendre
+  promotable(game, c) { const known = Game.knownCorps(game, c.owner); return Units.at(game, c.plane, c.x, c.y).filter(u => u.owner === c.owner && Game.promoteOptions(game, u, known).length); },
   promote(game, uid, type) {
     const u = game.units[uid]; if (!u) return { ok: false, why: 'Unité disparue.' };
     const opt = Game.promoteOptions(game, u).find(o => o.type === type);
@@ -1425,9 +1454,11 @@ const Game = {
     const old = Units.label(u), hpBefore = Units.health(game, u);
     pl.gold -= opt.cost;
     u.type = type; u.moves = 0;
-    const s = Units.stats(game, u);
-    u.dmg = Math.max(0, s.maxHp - Math.max(1, hpBefore));
-    Game.log(game, u.owner, old + ' promus : ' + Units.label(u) + ', grade conservé (' + Units.levelInfo(game, u).name + ').', { x: u.x, y: u.y, plane: u.plane });
+    u.weapon = Units.weaponFor(type, u.weapon);   // une bête se bat sans armes
+    if (opt.full) { u.xp = Math.floor(u.xp / 2); u.dmg = 0; }
+    else u.dmg = Math.max(0, Units.stats(game, u).maxHp - Math.max(1, hpBefore));
+    if (pl.human && opt.full) Game.log(game, u.owner, old + ' promus : ' + Units.label(u) + '.', { x: u.x, y: u.y, plane: u.plane });
+    else if (pl.human) Game.log(game, u.owner, old + ' promus : ' + Units.label(u) + ', grade conservé (' + Units.levelInfo(game, u).name + ').', { x: u.x, y: u.y, plane: u.plane });
     return { ok: true };
   },
 

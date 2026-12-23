@@ -153,6 +153,8 @@ const CityUI = {
     for (const u of units) { const card = h('div', { class: 'ucard' }, UI.glowCanvas(spriteCanvas(Sprites.unitKey(u), 32), game, u), h('div', { class: 'nm' }, Units.label(u))); UI.tipOn(card, () => UI.unitTip(u, game)); card.onclick = () => { CityUI.toMap = true; m.close(); App.selectTile(c.plane, c.x, c.y, [u.id]); }; ug.append(card); }
     if (!units.length) ug.append(h('div', { class: 'dim', style: 'grid-column:1/-1' }, 'Aucune troupe ne garde la cité.'));
     gsect.append(ug);
+    // des vétérans à promouvoir : dans une cité à caserne, ou qui forme elle-même la troupe visée
+    { const vets = Game.promotable(game, c); if (vets.length) gsect.append(h('button', { class: 'btn', id: 'cty-promo', style: 'margin-top:8px', onclick: () => App.promoteDialog(vets, () => CityUI.render()) }, 'Promouvoir (' + vets.length + ')')); }
     if (c.ench.length) {
       const es = h('div', { style: 'margin-top:8px' });
       for (const en of c.ench) { const sp = DATA.spells[en.spell]; const mine = en.owner === App.pid; const el = h('span', { class: 'abl ' + (sp.kind === 'cityCurse' ? '' : 'e'), style: sp.kind === 'cityCurse' ? 'border-color:#7a2a2a;color:#ffb0b0' : '' }, sp.name); if (en.realm && REALM_NAMES[en.realm]) el.textContent = sp.name + ' (' + REALM_NAMES[en.realm] + ')';

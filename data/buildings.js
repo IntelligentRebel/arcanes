@@ -10,7 +10,7 @@ sight n'est pas cumulatif (prendre le maximum). Les bonus d'or/production/nourri
 terrain : condition de site (forest = foret ou noeud de nature ; hillsMountain = colline, montagne, volcan
 ou noeud de chaos ; water = cite cotiere ou fluviale). pseudo = choix de production ; buildable:false = special. */
 DATA.buildings = {
-  "barracks": {"id": "barracks", "name": "Caserne", "cost": 30, "upkeep": 1, "requires": [], "terrain": null, "effects": {}, "desc": "Casernement de base, indispensable pour lever la plupart des troupes régulières."},
+  "barracks": {"id": "barracks", "name": "Caserne", "cost": 30, "upkeep": 1, "requires": [], "terrain": null, "effects": {}, "desc": "Casernement de base, indispensable pour lever la plupart des troupes régulières. Les vétérans peuvent y être promus."},
   "armory": {"id": "armory", "name": "Armurerie", "cost": 80, "upkeep": 2, "requires": ["barracks", "smithy"], "terrain": null, "effects": {}, "desc": "Arsenal qui équipe des fantassins lourds comme les hallebardiers."},
   "fightersGuild": {"id": "fightersGuild", "name": "Guilde des guerriers", "cost": 200, "upkeep": 3, "requires": ["armory"], "terrain": null, "effects": {"xp": 20}, "desc": "École d'armes : les nouvelles recrues sortent déjà aguerries (rang Régulier)."},
   "armorersGuild": {"id": "armorersGuild", "name": "Guilde des armuriers", "cost": 350, "upkeep": 4, "requires": ["fightersGuild"], "terrain": null, "effects": {}, "desc": "Atelier d'armures lourdes qui ouvre l'accès aux unités d'élite."},
