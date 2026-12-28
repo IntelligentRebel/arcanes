@@ -30,14 +30,14 @@ const AI = {
     cityCap: null, neutralValue: 1, manaFloor: 20, manaGold: 300, taxGold: 1, extraScouts: 0, wallsValue: 1, bgPop: 1, bgPower: 1,
     bookCands: null, bookThreatAll: 1 },
   tune(pl, k) { const t = pl && pl.aiExp && pl.aiExp.tune; return t && t[k] != null ? t[k] : AI.TUNE[k]; },
-  // en essai : actives seulement dans les bancs de test (AI.LAB), absentes du jeu livré tant que leur effet n'est pas mesuré
+  // en essai : absentes du jeu livré tant que leur effet n'est pas mesuré ; un banc les active pour un sorcier (aiExp.nom = true), les tests pour tous (AI.LAB)
   PENDING: { purify: 1, vainstrike: 1, firststrike: 1, spells2: 1, cspells2: 1, truestanding: 1, civilians: 1, stackspells: 1, engineers: 1 },   // spells2 : sorts oubliés sur la carte ; cspells2 : en combat
   LAB: false,
   // un essai de banc à activer (l'inverse de feat : absent du jeu tant qu'un banc ne l'a pas validé)
   opt(pl, k) { return !!((AI.EXP && AI.EXP[k]) || (pl && pl.aiExp && pl.aiExp[k])); },
   // un tireur qui peut défendre une cité (pas un engin de siège, pas un navire)
   rangedDef(t) { const d = DATA.units[t]; return !!d && d.ranged > 0 && ['missile', 'magic', 'boulder'].includes(d.rangedType) && !d.sailing && !d.abilities.siegeOnly && !d.abilities.createOutpost && !d.abilities.construction && !d.abilities.scout; },
-  feat(pl, name, min = 1) { return AI.lvl(pl) >= min && !(AI.PENDING[name] && !AI.LAB) && !(AI.EXP && AI.EXP['no_' + name]) && !(pl && pl.aiExp && pl.aiExp['no_' + name]); },
+  feat(pl, name, min = 1) { return AI.lvl(pl) >= min && !(AI.PENDING[name] && !AI.LAB && !(pl && pl.aiExp && pl.aiExp[name])) && !(AI.EXP && AI.EXP['no_' + name]) && !(pl && pl.aiExp && pl.aiExp['no_' + name]); },
   async takeTurn(game, pl) {
     if (!pl.alive) return;
     if (AI.feat(pl, 'promo')) AI.promoteVeterans(game, pl);

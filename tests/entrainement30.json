@@ -1,0 +1,252 @@
+{
+ "nom": "Entraînement 30 : moteur 0.31.81 ; ce que coûte la promotion à qui l'ignore, les sorts de Heroes entre les mains de l'IA, et les neuf essais en attente",
+ "experiences": [
+  {
+   "id": "promotion_normale",
+   "note": "Normale, 250 tours. Ce que coûte la promotion des vétérans à qui l'ignore. « Avant » : personne ne promeut ni ne bâtit de ville d'armes. « Jeu » : tous. « L'ignore » : les rivaux promeuvent, pas le sorcier observé, comme un joueur qui n'ouvrirait jamais ce bouton. À lire : l'écart de « l'ignore » à « avant » sur le score, les pertes et la survie (de combien le jeu durcit), puis celui du « jeu ».",
+   "tours": 250,
+   "adversaires": "normal",
+   "graine": 790000,
+   "graines": 300,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": false,
+   "mesures": [
+    [
+     "promoObs",
+     "promotions du sorcier observé"
+    ],
+    [
+     "promoRiv",
+     "promotions de tous les autres"
+    ],
+    [
+     "eliteObs100",
+     "t100 : meilleurs corps, % de ses troupes levées"
+    ],
+    [
+     "eliteRiv100",
+     "t100 : idem chez les autres"
+    ],
+    [
+     "eliteObs200",
+     "t200 : meilleurs corps, % de ses troupes levées"
+    ],
+    [
+     "eliteRiv200",
+     "t200 : idem chez les autres"
+    ],
+    [
+     "troupes200",
+     "t200 : troupes levées par sorcier"
+    ],
+    [
+     "meneurs",
+     "changements de meneur (relevé tous les 10 tours)"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ]
+   ],
+   "variantes": [
+    {
+     "nom": "avant : personne ne promeut",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "exp": {
+      "no_promo": true
+     },
+     "expAdversaires": {
+      "no_promo": true
+     }
+    },
+    {
+     "nom": "jeu 0.31.81",
+     "niveau": "normal",
+     "autrePlan": 2
+    },
+    {
+     "nom": "le sorcier observé l'ignore",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "exp": {
+      "no_promo": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "promotion_difficile",
+   "note": "Difficile, 250 tours. Ce que coûte la promotion des vétérans à qui l'ignore. « Avant » : personne ne promeut ni ne bâtit de ville d'armes. « Jeu » : tous. « L'ignore » : les rivaux promeuvent, pas le sorcier observé, comme un joueur qui n'ouvrirait jamais ce bouton. À lire : l'écart de « l'ignore » à « avant » sur le score, les pertes et la survie (de combien le jeu durcit), puis celui du « jeu ».",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 800000,
+   "graines": 300,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": false,
+   "mesures": [
+    [
+     "promoObs",
+     "promotions du sorcier observé"
+    ],
+    [
+     "promoRiv",
+     "promotions de tous les autres"
+    ],
+    [
+     "eliteObs100",
+     "t100 : meilleurs corps, % de ses troupes levées"
+    ],
+    [
+     "eliteRiv100",
+     "t100 : idem chez les autres"
+    ],
+    [
+     "eliteObs200",
+     "t200 : meilleurs corps, % de ses troupes levées"
+    ],
+    [
+     "eliteRiv200",
+     "t200 : idem chez les autres"
+    ],
+    [
+     "troupes200",
+     "t200 : troupes levées par sorcier"
+    ],
+    [
+     "meneurs",
+     "changements de meneur (relevé tous les 10 tours)"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ]
+   ],
+   "variantes": [
+    {
+     "nom": "avant : personne ne promeut",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "no_promo": true
+     },
+     "expAdversaires": {
+      "no_promo": true
+     }
+    },
+    {
+     "nom": "jeu 0.31.81",
+     "niveau": "hard",
+     "autrePlan": 2
+    },
+    {
+     "nom": "le sorcier observé l'ignore",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "no_promo": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "heroes_et_essais",
+   "note": "Difficile, 250 tours. Deux questions croisées, 4 variantes : chaque partie renseigne sur les deux. Heroes : le sorcier observé lance (ou non) en combat les 18 sorts venus de Heroes et les 5 sorts de zone (question du banc 28, jamais joué). Essais : purify, vainstrike, firststrike, spells2, cspells2, truestanding, civilians, stackspells, engineers, tous ensemble. Seul le sorcier observé change ; les autres jouent le jeu livré. À lire : le tableau « Effet de chaque réglage », en bas de l'expérience.",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 810000,
+   "graines": 340,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": false,
+   "facteurs": [
+    {
+     "nom": "Heroes",
+     "bas": "sans",
+     "haut": "avec (jeu)"
+    },
+    {
+     "nom": "Essais",
+     "bas": "sans (jeu)",
+     "haut": "avec"
+    }
+   ],
+   "variantes": [
+    {
+     "nom": "jeu 0.31.81",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {},
+     "signes": [
+      1,
+      -1
+     ]
+    },
+    {
+     "nom": "sans les sorts de Heroes",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "no_homm": true
+     },
+     "signes": [
+      -1,
+      -1
+     ]
+    },
+    {
+     "nom": "avec les neuf essais",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "purify": true,
+      "vainstrike": true,
+      "firststrike": true,
+      "spells2": true,
+      "cspells2": true,
+      "truestanding": true,
+      "civilians": true,
+      "stackspells": true,
+      "engineers": true
+     },
+     "signes": [
+      1,
+      1
+     ]
+    },
+    {
+     "nom": "sans Heroes, avec les essais",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "purify": true,
+      "vainstrike": true,
+      "firststrike": true,
+      "spells2": true,
+      "cspells2": true,
+      "truestanding": true,
+      "civilians": true,
+      "stackspells": true,
+      "engineers": true,
+      "no_homm": true
+     },
+     "signes": [
+      -1,
+      1
+     ]
+    }
+   ]
+  }
+ ]
+}

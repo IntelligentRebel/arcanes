@@ -2620,7 +2620,7 @@ Object.assign(COMBAT_SPELL_HANDLERS, {
 const CombatAI = {
   tacFor(game, pid) { const pl = game.players[pid]; if (!pl) return 0; if (pl.human) return 3; return typeof AI !== 'undefined' ? AI.lvl(pl) : 1; },
   // une amélioration tactique s'applique-t-elle à ce camp ? (désactivable dans les bancs d'essai : AI.EXP.no_xxx)
-  tf(bt, side, name, min = 1) { const sp = bt.player && bt.player(side); if (sp && sp.aiExp && sp.aiExp['no_' + name]) return false; if (typeof AI !== 'undefined' && AI.PENDING && AI.PENDING[name] && !AI.LAB) return false; return (bt.tac ? bt.tac[side] : 0) >= min && !(typeof AI !== 'undefined' && AI.EXP && AI.EXP['no_' + name]) && !(bt.opts && bt.opts.exp && bt.opts.exp[side] && bt.opts.exp[side]['no_' + name]); },
+  tf(bt, side, name, min = 1) { const sp = bt.player && bt.player(side); if (sp && sp.aiExp && sp.aiExp['no_' + name]) return false; if (typeof AI !== 'undefined' && AI.PENDING && AI.PENDING[name] && !AI.LAB && !(sp && sp.aiExp && sp.aiExp[name])) return false; return (bt.tac ? bt.tac[side] : 0) >= min && !(typeof AI !== 'undefined' && AI.EXP && AI.EXP['no_' + name]) && !(bt.opts && bt.opts.exp && bt.opts.exp[side] && bt.opts.exp[side]['no_' + name]); },
   // espérance de max(0, H - B), H ~ Bin(m, p), B ~ Bin(n, q) : les dégâts d'un jet d'attaque contre un jet de défense
   _ep: new Map(),
   expPos(m, p, n, q) {

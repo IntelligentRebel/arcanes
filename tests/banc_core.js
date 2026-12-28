@@ -42,7 +42,7 @@ function bancEffects(ex, rs, cps) {
   const full = [...bySeed.values()].filter(a => a.length === n);
   const L = ['', '  Effet de chaque réglage (haut moins bas, sur ' + full.length + ' cartes jouées par les ' + n + ' variantes ; empire = score sans l\'armée ; rang : négatif = mieux classé) :'];
   if (full.length < 3) { L.push('  (pas encore assez de cartes complètes)'); return L; }
-  const keys = ['score'].concat(cps.map(c => 'score' + c), full[0].some(r => r.empire != null) ? ['empire'] : [], ['rank']);
+  const keys = ['score'].concat(cps.map(c => 'score' + c), full[0].some(r => r.empire != null) ? ['empire'] : [], ['rank', 'alive']);
   const rows = ex.facteurs.map((f, i) => {
     const o = { f };
     for (const k of keys) {
@@ -59,6 +59,7 @@ function bancEffects(ex, rs, cps) {
     for (const c of cps) line += '  t' + c + ' ' + (sgn(o['score' + c].m) + ' ± ' + Math.round(o['score' + c].se)).padEnd(10);
     if (o.empire) line += '  empire ' + (sgn(o.empire.m) + ' ± ' + Math.round(o.empire.se)).padEnd(10);
     line += '  rang ' + (o.rank.m >= 0 ? '+' : '') + o.rank.m.toFixed(2) + ' ± ' + o.rank.se.toFixed(2);
+    line += '  survie ' + (o.alive.m >= 0 ? '+' : '') + (100 * o.alive.m).toFixed(1) + ' ± ' + (100 * o.alive.se).toFixed(1) + ' %';
     L.push(line + (Math.abs(t) >= 2.5 ? '  ← ' + (t > 0 ? 'monter' : 'baisser') : ''));
   }
   return L;

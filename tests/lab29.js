@@ -1,5 +1,5 @@
 'use strict';
-// (0.31.81) la règle promo et la ville d'armes sont entrées dans le jeu (Game.promoteOptions, AI.promoteVeterans, AI.armsBuild) : ne plus rejouer ce banc sur un moteur récent
+// (0.31.81) la règle promo et la ville d'armes sont entrées dans le jeu (Game.promoteOptions, AI.promoteVeterans, AI.armsBuild) : ne plus rejouer les règles promo et arms sur un moteur récent ; les relevés (census, stats) servent toujours
 // Banc 29 : des règles à l'essai, posées sur le moteur par le banc seulement. Le jeu ne contient rien de tout cela.
 //   cap    : au-delà de 6 troupes, plus 2 par cité, chaque troupe de plus coûte 1 or par tour, puis 2 (de petites armées)
 //   promo  : dans une cité à soi qui a une caserne, une troupe vétérane devient, contre de l'or, une troupe d'élite de son peuple ;
@@ -16,6 +16,7 @@ const Lab = {
   fresh(E, t, owner) { return E.Units.strength(Lab.game, { type: t, ench: [], xp: 0, weapon: 0, owner, dmg: 0 }); },
   // les troupes d'élite d'un peuple : bien plus fortes que ses épéistes (ou ses lanciers), à pied, à cheval ou à distance
   elites(E, race, owner) {
+    if (E.Game.topCorps) return E.Game.topCorps(race);
     const key = race; Lab._el = Lab._el || {}; if (Lab._el[key]) return Lab._el[key];
     const ok = t => { const d = E.DATA.units[t]; return d && !d.sailing && !d.abilities.createOutpost && !d.abilities.construction && !d.abilities.scout && !d.abilities.siegeOnly && t !== 'Catapult' && (d.melee >= 2 || d.ranged >= 2); };
     const l = (E.DATA.races[race] ? E.DATA.races[race].units : []).filter(ok), sw = l.find(t => E.DATA.units[t].en === 'Swordsmen') || l[0]; if (!sw) return Lab._el[key] = [];
@@ -62,6 +63,8 @@ const Lab = {
   },
   install(E) {
     if (E._lab29) return; E._lab29 = true;
+    // (banc 30) la promotion est dans le jeu : on compte celles du sorcier observé et celles des autres
+    if (E.Game.topCorps) { const pr = E.Game.promote; E.Game.promote = function (game, uid) { const u = game.units[uid], o = u ? u.owner : -1, r = pr.apply(E.Game, arguments); if (r && r.ok) { Lab.stats.promos++; if (o === 0) Lab.stats.promos0++; } return r; }; }
     const gpt = E.Players.goldPerTurn; E.Players.goldPerTurn = function (game, pl) { const r = gpt.call(E.Players, game, pl); if (Lab.rules.cap) r.gold -= Lab.surcharge(E, game, pl.id); return r; };
     const bu = E.Cities.buildableUnits; E.Cities.buildableUnits = function (game, c) { const l = bu.apply(E.Cities, arguments); return Lab.noMil ? l.filter(t => !E.AI.isMilitary(t)) : l; };
     // (petites armées) entre deux troupes, la plus forte pèse davantage : une place se paie autant pour l'une que pour l'autre
@@ -82,11 +85,12 @@ const Lab = {
     // les batailles entre sorciers : combien, et combien de troupes y prennent part
     const at = E.Game.attack; E.Game.attack = async function (game, ids) { const a = (ids || []).length, t = Date.now(); Lab.stats.fights++; Lab.stats.men += a; return at.apply(E.Game, arguments); };
   },
-  start(E, job) { Lab.rules = job.rules || {}; Lab.noMil = false; Lab._el = null; Lab.stats = { promos: 0, sacked: 0, fights: 0, men: 0, lead: 0 }; Lab.leader = null; if (job.rules || (job.exp && job.exp.arms) || job.lab) Lab.install(E); },
+  start(E, job) { Lab.rules = job.rules || {}; Lab.noMil = false; Lab._el = null; Lab.stats = { promos: 0, promos0: 0, sacked: 0, fights: 0, men: 0, lead: 0 }; Lab.leader = null; if (job.rules || (job.exp && job.exp.arms) || job.lab) Lab.install(E); },
   // l'état des troupes de tous les sorciers en vie : effectif par sorcier, part des troupes de base, d'élite et des invocations
   census(E, game) {
     Lab.game = game; const al = game.players.filter(p => p.alive), us = Object.values(game.units).filter(u => u.owner >= 0 && !u.hero), so = us.filter(u => Lab.soldier(E, u)), el = so.filter(u => Lab.isElite(E, u)), vet = so.filter(u => u.xp >= 60);
-    return { par: +(us.length / Math.max(1, al.length)).toFixed(1), troupes: +(so.length / Math.max(1, al.length)).toFixed(1), elite: so.length ? +(100 * el.length / so.length).toFixed(1) : 0, veterans: so.length ? +(100 * vet.length / so.length).toFixed(1) : 0,
+    const pc = f => { const a = so.filter(f); return a.length ? +(100 * a.filter(u => Lab.isElite(E, u)).length / a.length).toFixed(1) : null; };
+    return { eliteObs: pc(u => u.owner === 0), eliteRiv: pc(u => u.owner > 0), par: +(us.length / Math.max(1, al.length)).toFixed(1), troupes: +(so.length / Math.max(1, al.length)).toFixed(1), elite: so.length ? +(100 * el.length / so.length).toFixed(1) : 0, veterans: so.length ? +(100 * vet.length / so.length).toFixed(1) : 0,
       invoc: us.length ? +(100 * us.filter(u => u.summoned).length / us.length).toFixed(1) : 0, vivants: al.length };
   },
 };
