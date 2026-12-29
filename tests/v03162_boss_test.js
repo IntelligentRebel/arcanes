@@ -54,8 +54,14 @@ ok(myr.every(p => Finale.exempt(g, p)) && !Finale.exempt(g, H) && arc.every(p =>
   ok(boss.researchOptions.includes('open_rift'), 'Ouvrir une faille s\'offre à ses recherches');
   // le Sceau planaire du joueur : la Disjonction, même à 28 %
   H2.globals.push('planar_seal'); boss.known.push('disjunction');
-  const d = AI.disjSpell(g2, boss, 'disjunction', 1);
-  ok(d && d.target.spell === 'planar_seal', 'il vise le Sceau planaire avec la Disjonction' + (d ? ' (' + Math.round(d.sc) + ')' : ''));
+  const LAB0 = AI.LAB; AI.LAB = false;   // le jeu livré, sans aucun essai
+  const d = AI.sealBreak(g2, boss, E.Spells.castable(g2, boss));
+  ok(d && d.target.spell === 'planar_seal', 'il vise le Sceau planaire avec la Disjonction' + (d ? ' (' + d.cost + ' de mana)' : ''));
+  // et il la lance vraiment : l'or qui dort paie le mana ; le Sceau finit par céder
+  { boss.casting = null; boss.mana = 0; boss.gold = 5000; let n = 0; const cast = E.Spells.cast; E.Spells.cast = function (g, p, id) { const r = cast.apply(E.Spells, arguments); if (p === boss && /^disjunction/.test(id) && r && r.ok !== false) n++; return r; };
+    for (let k = 0; k < 40 && H2.globals.includes('planar_seal'); k++) { boss.gold = 5000; boss.skillLeft = 300; boss.casting = null; AI.manageMagic(g2, boss); }
+    E.Spells.cast = cast; ok(n > 0, 'il lance la Disjonction dans le jeu livré (' + n + ' fois)'); ok(!H2.globals.includes('planar_seal'), 'le Sceau planaire finit brisé'); H2.globals = H2.globals.filter(x => x !== 'planar_seal').concat('planar_seal'); }
+  AI.LAB = LAB0;
   ok(AI.counterResearch(g2, boss, 'disjunction') === 90, 'et cherche la Disjonction en priorité');
   // en Normal : rien de tout cela
   const g3 = mk('normal', 7), b3 = g3.players.filter(p => p.plane === 1)[0]; g3.turn = 200;

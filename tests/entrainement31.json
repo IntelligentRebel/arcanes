@@ -1,0 +1,341 @@
+{
+ "nom": "Entraînement 31 : moteur 0.31.82 ; le boss d'en face enfin mesuré pour de vrai, une Normale où les rivaux défendent mieux leurs cités, une IA qui lance vraiment les sorts inédits",
+ "experiences": [
+  {
+   "id": "chasse_difficile",
+   "note": "Difficile, 250 tours, le jeu tel qu'il est. Dans les bancs 20 à 30, une erreur du banc annulait toute cité prise à un sorcier né sur l'autre plan, et coupait net le tour du conquérant : le boss d'en face n'a jamais rien pu prendre. Le jeu lui-même n'a pas ce défaut. À lire : la vraie survie du sorcier observé, les cités qu'il perd au plan d'en face, et ce que la chasse du boss y ajoute (« jeu » contre « sans la chasse »).",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 860000,
+   "graines": 300,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": true,
+   "mesures": [
+    [
+     "perduesX",
+     "cités que le sorcier observé perd au plan d'en face"
+    ],
+    [
+     "prises",
+     "cités prises entre sorciers"
+    ],
+    [
+     "meneurs",
+     "changements de meneur (relevé tous les 10 tours)"
+    ],
+    [
+     "avance",
+     "avance du premier sur le deuxième (score final)"
+    ],
+    [
+     "vivants150",
+     "t150 : sorciers en vie"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ]
+   ],
+   "variantes": [
+    {
+     "nom": "jeu 0.31.82",
+     "niveau": "hard",
+     "autrePlan": 2
+    },
+    {
+     "nom": "sans la chasse du boss",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "no_bosshunt": true
+     },
+     "expAdversaires": {
+      "no_bosshunt": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "chasse_hardcore",
+   "note": "Hardcore, 250 tours, le jeu tel qu'il est. Dans les bancs 20 à 30, une erreur du banc annulait toute cité prise à un sorcier né sur l'autre plan, et coupait net le tour du conquérant : le boss d'en face n'a jamais rien pu prendre. Le jeu lui-même n'a pas ce défaut. À lire : la vraie survie du sorcier observé, les cités qu'il perd au plan d'en face, et ce que la chasse du boss y ajoute (« jeu » contre « sans la chasse »).",
+   "tours": 250,
+   "adversaires": "hardcore",
+   "graine": 870000,
+   "graines": 160,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": true,
+   "mesures": [
+    [
+     "perduesX",
+     "cités que le sorcier observé perd au plan d'en face"
+    ],
+    [
+     "prises",
+     "cités prises entre sorciers"
+    ],
+    [
+     "meneurs",
+     "changements de meneur (relevé tous les 10 tours)"
+    ],
+    [
+     "avance",
+     "avance du premier sur le deuxième (score final)"
+    ],
+    [
+     "vivants150",
+     "t150 : sorciers en vie"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ]
+   ],
+   "variantes": [
+    {
+     "nom": "jeu 0.31.82",
+     "niveau": "hardcore",
+     "autrePlan": 2
+    },
+    {
+     "nom": "sans la chasse du boss",
+     "niveau": "hardcore",
+     "autrePlan": 2,
+     "exp": {
+      "no_bosshunt": true
+     },
+     "expAdversaires": {
+      "no_bosshunt": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "normale_defend",
+   "note": "Normale, 250 tours. Deux réglages de Difficile donnés à Normale. « Défense » : l'IA voit venir une attaque, garnit la cité visée et y met des tireurs. « Paix » : elle signe plus souvent la paix avec les autres sorciers (jamais plus avec le joueur). Quatre variantes les croisent chez tous les sorciers ; la cinquième les donne aux seuls rivaux, le sorcier observé tenant la place du joueur. À lire : les sorciers en vie, l'avance du premier, les changements de meneur ; dans la cinquième, de combien le niveau durcit pour le joueur.",
+   "tours": 250,
+   "adversaires": "normal",
+   "graine": 830000,
+   "graines": 250,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": false,
+   "mesures": [
+    [
+     "vivants100",
+     "t100 : sorciers en vie"
+    ],
+    [
+     "vivants150",
+     "t150 : sorciers en vie"
+    ],
+    [
+     "vivants200",
+     "t200 : sorciers en vie"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ],
+    [
+     "prises",
+     "cités prises entre sorciers"
+    ],
+    [
+     "guerres150",
+     "t150 : paires de sorciers en guerre, %"
+    ],
+    [
+     "pactes150",
+     "t150 : paires de sorciers en paix ou alliés, %"
+    ],
+    [
+     "guerres200",
+     "t200 : paires de sorciers en guerre, %"
+    ],
+    [
+     "meneurs",
+     "changements de meneur (relevé tous les 10 tours)"
+    ],
+    [
+     "avance",
+     "avance du premier sur le deuxième (score final)"
+    ]
+   ],
+   "facteurs": [
+    {
+     "nom": "défense",
+     "bas": "jeu",
+     "haut": "Difficile"
+    },
+    {
+     "nom": "paix",
+     "bas": "jeu",
+     "haut": "Difficile"
+    }
+   ],
+   "variantes": [
+    {
+     "nom": "jeu 0.31.82",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "signes": [
+      -1,
+      -1
+     ]
+    },
+    {
+     "nom": "défense",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "exp": {
+      "up_foresight": 2,
+      "up_garrisonShooters": 2
+     },
+     "expAdversaires": {
+      "up_foresight": 2,
+      "up_garrisonShooters": 2
+     },
+     "signes": [
+      1,
+      -1
+     ]
+    },
+    {
+     "nom": "paix",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "exp": {
+      "up_peace": 2
+     },
+     "expAdversaires": {
+      "up_peace": 2
+     },
+     "signes": [
+      -1,
+      1
+     ]
+    },
+    {
+     "nom": "défense et paix",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "exp": {
+      "up_foresight": 2,
+      "up_garrisonShooters": 2,
+      "up_peace": 2
+     },
+     "expAdversaires": {
+      "up_foresight": 2,
+      "up_garrisonShooters": 2,
+      "up_peace": 2
+     },
+     "signes": [
+      1,
+      1
+     ]
+    },
+    {
+     "nom": "défense et paix chez les rivaux seuls",
+     "niveau": "normal",
+     "autrePlan": 2,
+     "expAdversaires": {
+      "up_foresight": 2,
+      "up_garrisonShooters": 2,
+      "up_peace": 2,
+      "joueur": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "inedits_difficile",
+   "note": "Difficile, 250 tours. L'essai « grimoire » : l'IA recherche les sorts inédits plus tôt, change en mana l'or qui dort, et garde de quoi les lancer quand ils ont une vraie cible. À lire : d'abord s'il fait mieux jouer (« observé seul » contre « jeu » : score, survie), puis combien de sorts inédits on voit passer quand tous l'ont. Le sorcier observé est toujours l'un des sept dont les livres donnent ces sorts.",
+   "tours": 250,
+   "adversaires": "hard",
+   "graine": 820000,
+   "graines": 260,
+   "points": [
+    100,
+    150,
+    200
+   ],
+   "boss": false,
+   "mesures": [
+    [
+     "inObs",
+     "sorts inédits lancés par le sorcier observé"
+    ],
+    [
+     "inRiv",
+     "sorts inédits lancés par tous les autres"
+    ],
+    [
+     "inSus",
+     "sorts inédits connus à la fin (tous les sorciers)"
+    ],
+    [
+     "inSortes",
+     "sorts inédits différents vus dans la partie (sur 8)"
+    ],
+    [
+     "prises",
+     "cités prises entre sorciers"
+    ],
+    [
+     "avance",
+     "avance du premier sur le deuxième (score final)"
+    ],
+    [
+     "sVivants",
+     "sorciers en vie à la fin"
+    ]
+   ],
+   "variantes": [
+    {
+     "nom": "jeu 0.31.82",
+     "niveau": "hard",
+     "autrePlan": 2
+    },
+    {
+     "nom": "grimoire : le sorcier observé seul",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "grimoire": true
+     }
+    },
+    {
+     "nom": "grimoire : tous",
+     "niveau": "hard",
+     "autrePlan": 2,
+     "exp": {
+      "grimoire": true
+     },
+     "expAdversaires": {
+      "grimoire": true
+     }
+    }
+   ],
+   "sorciers": [
+    2,
+    6,
+    8,
+    3,
+    12,
+    13,
+    4
+   ]
+  }
+ ]
+}

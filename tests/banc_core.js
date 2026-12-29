@@ -16,7 +16,7 @@ function bancJobs(plan) {
     const vs = ex.variantes.map(bancVariant);
     for (let s = 0; s < ex.graines; s++) for (const v of vs) {
       const seed = ex.graine + s;
-      jobs.push({ key: ex.id + '|' + v.label + '|' + seed, exp_id: ex.id, seed, level: v.level, exp: v.exp, rules: v.rules || null, lab: !!ex.mesures, label: v.label, opp: v.opp || ex.adversaires, subjexp: true,
+      jobs.push({ key: ex.id + '|' + v.label + '|' + seed, exp_id: ex.id, seed, level: v.level, exp: v.exp, rules: v.rules || null, lab: !!ex.mesures, sorciers: ex.sorciers || null, label: v.label, opp: v.opp || ex.adversaires, subjexp: true,
         turns: ex.tours, checkpoints: bancPoints(ex), bossPoints: !!ex.boss, benchHuman: ex.joueurHumain !== false, otherPlane: v.otherPlane, order: (s + 0.5) / ex.graines, oppmix: ex.melange || null, oppexp: v.oppexp || ex.expAdversaires || null, noRite: v.noRite || null, rite: v.rite || null, noWonders: v.noWonders || null, flatOverstretch: v.flatOverstretch || null, propOverstretch: v.propOverstretch || null, myrranOld: v.myrranOld || null, race: ex.races ? ex.races[s % ex.races.length] : null, boost: !!ex.avance, bookGuard: v.bookGuard || null, bookGift: ex.cadeauLivre || null, finale: v.finale || null, finaleCfg: v.finaleCfg || null });
     }
   }

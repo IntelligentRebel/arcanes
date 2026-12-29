@@ -404,7 +404,7 @@ Object.assign(AI, {
         for (const h of Novel.swornHeroes(game, pl)) for (const f of Novel.swornFoes(game, pl, h)) {
           if (!war(f.owner)) continue;
           const a = Units.strength(game, h), b = Units.strength(game, f);
-          if (a < b * 0.9) continue;
+          if (a < b * (o.wish ? 0.75 : 0.9)) continue;
           const v = 12 + 3 * Units.levelIndex(game, f) + (AI.isHumanSide(game, f.owner) ? 6 : 0) + Math.min(8, (a - b) / 30);
           if (v > bv) { bv = v; best = { unit: h.id, foe: f.id }; }
         }
@@ -464,7 +464,7 @@ Object.assign(AI, {
       }
       // un nœud à nous que des rivaux pourraient prendre
       case 'node_trap': {
-        if (pl.mana < o.cost + 150) return null;
+        if (o.wish ? pl.mana + Math.max(0, pl.gold - 300) / 2 < o.cost : pl.mana < o.cost + 150) return null;
         let best = null, bv = 0;
         for (const s of game.sites) {
           if (s.type !== 'node' || s.owner !== pl.id || s.trap === pl.id) continue;

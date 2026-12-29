@@ -70,10 +70,9 @@ Object.assign(Diplomacy, {
     // (0.31.63) les sorciers nés sur le plan opposé au joueur (le boss) n'entrent pas dans ce classement : la coalition, et le
     // Démon légendaire qu'elle invoque, se mesurent sur le plan du joueur et ne visent jamais le boss
     const known = game.players.filter(o => o.alive && (o.id === a.id || a.contact[o.id]) && !Finale.exempt(game, o));
-    const exact = AI.feat(a, 'truestanding', 2) && typeof Rite !== 'undefined';
     let res = null;
     if (known.length >= 3) {
-      const st = known.map(o => ({ id: o.id, v: exact ? Rite.standing(game, o) : Intel.standing(game, a, o.id) })).sort((x, y) => y.v - x.v);
+      const st = known.map(o => ({ id: o.id, v: Intel.standing(game, a, o.id) })).sort((x, y) => y.v - x.v);
       const top = st[0], second = st[1], rest = st.slice(1), mean = U.sum(rest, x => x.v) / rest.length;
       if (top.v > second.v * lead && top.v > mean * avg && game.turn > 40) res = { id: top.id, t: U.clamp((top.v / Math.max(1, second.v) - lead) / 1.2, 0.15, 1) };
     }
@@ -97,9 +96,8 @@ Object.assign(Diplomacy, {
     // la guerre contre le meneur, quand l'union pèse assez lourd
     if (a.diplo[L.id] !== 'war' && game.turn > 50) {
       const allies = game.players.filter(b => b.alive && b.id !== L.id && (b.id === a.id || (a.contact[b.id] && a.diplo[b.id] !== 'war')));
-      const exact = AI.feat(a, 'truestanding', 2);
-      const union = U.sum(allies, b => b.id === a.id || exact ? Diplomacy.power(game, b) : Intel.powerOf(game, a, b.id));
-      const his = exact ? Diplomacy.power(game, lead) : Intel.powerOf(game, a, L.id);
+      const union = U.sum(allies, b => b.id === a.id ? Diplomacy.power(game, b) : Intel.powerOf(game, a, b.id));
+      const his = Intel.powerOf(game, a, L.id);
       const near = Cities.ofPlayer(game, a.id).some(m => Intel.knownCities(game, a).some(c => c.owner === L.id && c.plane === m.plane && World.dist(game.world, c.x, c.y, m.x, m.y) <= 18));
       if (near && union > his * 0.9 && game.rng.chance(0.06 + 0.12 * L.t)) {
         const st0 = a.diplo[L.id] || 'none';

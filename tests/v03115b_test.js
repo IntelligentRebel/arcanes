@@ -1,5 +1,5 @@
 'use strict';
-// v0.31.15 : malus d'éloignement (le palais du gouverneur est retiré en v0.31.18) ; essai IA engineers (percer les cols) chargé sans erreur
+// v0.31.15 : malus d'éloignement (le palais du gouverneur est retiré en v0.31.18)
 const E = require('./load.js').loadEngine();
 let ok = 0, ko = 0;
 const t = (c, m) => { if (c) ok++; else { ko++; console.log('ÉCHEC', m); } };
@@ -16,6 +16,5 @@ const mk = (x, y, n) => { const c = E.Cities.found ? null : null; const id = Mat
 const c1 = mk(a[0], a[1], 'Loin'), c2 = mk(b[0], b[1], 'Voisine');
 t(E.Cities.overstretch(game, c1, pl).dist === 1, 'cité lointaine : malus d\'éloignement');
 t(!E.DATA.buildings.governorsPalace, 'plus de palais du gouverneur (v0.31.18)');
-t(typeof E.AI.passCheck === 'function' && E.AI.PENDING.engineers, 'essai engineers déclaré');
 console.log(ko ? 'ÉCHECS ' + ko : 'OK ' + ok);
 process.exit(ko ? 1 : 0);

@@ -18,11 +18,15 @@ def build(plan_path, done_path=None):
     version = re.search(r"GAME_VERSION = '([^']+)'", engine).group(1)
     match = read('tests/lab29.js') + '\n' + read('tests/match.js')
     worker = ('self.window = self;\n' + engine +
-              '\n;AI.LAB = false;\nconst E = { AI, Game, Turn, Units, Cities, Magic, Heroes, U, World, Move, Players, DATA: self.DATA, GAME_VERSION, Book: typeof Book !== \'undefined\' ? Book : null };\n' + match +
+              '\n;AI.LAB = false;\nconst E = { AI, Game, Turn, Units, Cities, Magic, Heroes, U, World, Move, Players, DATA: self.DATA, GAME_VERSION, Book: typeof Book !== \'undefined\' ? Book : null, Crisis, Spells, CombatSpells, Intel, Diplomacy };\n' + match +
               # la sonde : un calcul fixe chronométré avant chaque partie, pour distinguer un moteur plus lent d'un processeur bridé
               '\nfunction cpuProbe() { const t = performance.now(); let x = 1; for (let i = 0; i < 4e6; i++) x = (x * 48271) % 2147483647; return Math.round((performance.now() - t) * 10) / 10 + (x < 0 ? 1 : 0); }\n'
               '\nonmessage = async ev => { const job = ev.data; job.onTurn = t => postMessage({ progress: t });\n'
               '  try { const cpu = cpuProbe(); postMessage({ ok: Object.assign(await playOne(E, job), { cpu }) }); } catch (e) { postMessage({ error: String(e && e.stack || e) }); } };\n')
+    # (banc 31) tout ce que les scripts du banc lisent dans E doit être fourni à la page : Crisis y manquait du banc 20 au banc 30
+    given = set(re.findall(r'\b(\w+)\b', worker[worker.index('const E = {'):worker.index('};', worker.index('const E = {'))]))
+    missing = {k for k in re.findall(r'\bE\.([A-Za-z]\w*)', re.sub(r'(?m)//.*$', '', match)) if k not in given and not k.startswith('_')}
+    if missing: sys.exit('la page du banc ne fournit pas : ' + ', '.join(sorted(missing)))
     core = read('tests/banc_core.js')
     plan = json.load(open(plan_path, encoding='utf-8'))
     done = open(done_path, encoding='utf-8').read() if done_path else ''

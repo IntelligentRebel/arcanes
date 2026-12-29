@@ -31,13 +31,16 @@ const AI = {
     bookCands: null, bookThreatAll: 1 },
   tune(pl, k) { const t = pl && pl.aiExp && pl.aiExp.tune; return t && t[k] != null ? t[k] : AI.TUNE[k]; },
   // en essai : absentes du jeu livré tant que leur effet n'est pas mesuré ; un banc les active pour un sorcier (aiExp.nom = true), les tests pour tous (AI.LAB)
-  PENDING: { purify: 1, vainstrike: 1, firststrike: 1, spells2: 1, cspells2: 1, truestanding: 1, civilians: 1, stackspells: 1, engineers: 1 },   // spells2 : sorts oubliés sur la carte ; cspells2 : en combat
+  PENDING: {},   // (0.31.82) les neuf derniers (purify, vainstrike, firststrike, spells2, cspells2, truestanding, civilians, stackspells, engineers) retirés après le banc 30
   LAB: false,
   // un essai de banc à activer (l'inverse de feat : absent du jeu tant qu'un banc ne l'a pas validé)
   opt(pl, k) { return !!((AI.EXP && AI.EXP[k]) || (pl && pl.aiExp && pl.aiExp[k])); },
   // un tireur qui peut défendre une cité (pas un engin de siège, pas un navire)
   rangedDef(t) { const d = DATA.units[t]; return !!d && d.ranged > 0 && ['missile', 'magic', 'boulder'].includes(d.rangedType) && !d.sailing && !d.abilities.siegeOnly && !d.abilities.createOutpost && !d.abilities.construction && !d.abilities.scout; },
-  feat(pl, name, min = 1) { return AI.lvl(pl) >= min && !(AI.PENDING[name] && !AI.LAB && !(pl && pl.aiExp && pl.aiExp[name])) && !(AI.EXP && AI.EXP['no_' + name]) && !(pl && pl.aiExp && pl.aiExp['no_' + name]); },
+  feat(pl, name, min = 1) {
+    if (AI.lvl(pl) < min && !(pl && pl.aiExp && pl.aiExp['up_' + name] >= min)) return false;   // up_x : au banc, un niveau plus bas joue x comme le niveau dit
+    return !(AI.PENDING[name] && !AI.LAB && !(pl && pl.aiExp && pl.aiExp[name])) && !(AI.EXP && AI.EXP['no_' + name]) && !(pl && pl.aiExp && pl.aiExp['no_' + name]);
+  },
   async takeTurn(game, pl) {
     if (!pl.alive) return;
     if (AI.feat(pl, 'promo')) AI.promoteVeterans(game, pl);
@@ -77,8 +80,8 @@ const AI = {
     for (const id of pl.researchOptions) {
       const s = DATA.spells[id];
       // recherche d'ouvrage : quand elle s'achève en moins de 80 tours, et qu'une cité de ce peuple peut le bâtir
-      // versions de pile : seulement à l'essai (stackspells), où l'IA s'en sert pour raccourcir ses campagnes
-      if (s.kind === 'stackEnchant' && !AI.feat(pl, 'stackspells', 0)) continue;
+      // versions de pile : l'IA ne s'en sert pas
+      if (s.kind === 'stackEnchant') continue;
       if (s.lore) {
         const rp = Math.max(1, Magic.effectiveResearch(game, pl, id)), host = Cities.ofPlayer(game, pl.id).some(c => c.race === s.params.race);
         // et pas deux plans d'avance : un ouvrage dont on a les plans mais qu'on n'a pas encore bâti passe d'abord
@@ -98,12 +101,13 @@ const AI = {
       if (s.section === 'combat') sc += AI.tune(pl, 'resCombat');
       if (['wall_of_fire', 'wall_of_stone', 'prosperity', 'gaias_blessing', 'inspirations', 'stream_of_life', 'heavenly_light', 'dark_rituals', 'altar_of_battle', 'consecration'].includes(id)) sc += 20;
       if (s.kind === 'unitEnchant') sc += 8;
-      // Purification : utile seulement quand ses terres sont corrompues
-      if (id === 'purify_land') sc += AI.feat(pl, 'purify', 1) && U.sum(Cities.ofPlayer(game, pl.id), c => World.catchment(game.world, c.x, c.y).filter(([x, y]) => World.get(game.world, c.plane, 'corrupt', x, y)).length) >= 3 ? 25 : -60;
+      // Purification : l'IA ne la lance pas
+      if (id === 'purify_land') sc -= 60;
       if (id === 'spell_of_mastery') sc = pl.known.length > 35 ? 500 : -100;
       if (id === 'open_rift') sc += AI.crusadeTarget(game, pl) && !AI.crossingNear(game, pl) ? 70 : -30;
       if ((id === 'dimension_door' || id === 'town_portal') && !AI.feat(pl, 'jumps', 0)) sc -= 60;
       if (DATA.spells[id] && DATA.spells[id].novel && !AI.feat(pl, 'novel', 0)) sc -= 60;   // sorts dont elle ne se servirait pas
+      if (s.novel && AI.opt(pl, 'grimoire')) sc += 45;   // (à l'essai) sans cela, les communs passent presque toujours devant
       sc += AI.counterResearch(game, pl, id);
       sc += game.rng.next() * 15;
       if (sc > bs) { bs = sc; best = id; }
@@ -190,12 +194,6 @@ const AI = {
       const scouts = Object.values(game.units).filter(u => u.owner === pl.id && Units.isScout(u)).length
         + cities.filter(x => x !== c && x.prod && x.prod.type === 'unit' && DATA.units[x.prod.id] && DATA.units[x.prod.id].abilities.scout).length;
       if (scouts < (cities.length >= 4 ? 2 : 1) + AI.tune(pl, 'extraScouts') && (c.fortress || game.rng.chance(0.25))) return { type: 'unit', id: scout };
-    }
-    // 1 quater. (à l'essai, engineers) un col barre la route d'une cité visée : un ingénieur pour y tracer une route
-    if (AI.feat(pl, 'engineers') && pl.aiPass && pl.aiPass.city === c.id && threat <= 0) {
-      const eng = units.find(t => DATA.units[t].abilities.construction);
-      const have = Object.values(game.units).some(u => u.owner === pl.id && Units.isEngineer(u)) || cities.some(x => x.prod && x.prod.type === 'unit' && DATA.units[x.prod.id] && DATA.units[x.prod.id].abilities.construction);
-      if (eng && !have) return { type: 'unit', id: eng };
     }
     // 2. expansion
     const settler = units.find(t => DATA.units[t].abilities.createOutpost);
@@ -294,7 +292,8 @@ const AI = {
     const reserve = 0;
     // la bourse de combat : l'ennemi en vue de ses cités, ou une attaque en préparation, le sorcier garde de quoi lancer ses sorts dans
     // la bataille qui vient ; sa capitale menacée, il garde toute sa compétence et change son or en mana pour la défendre
-    const purse = AI.feat(pl, 'cpurse', 1) ? AI.combatPurse(game, pl) : null, keep = purse ? purse.mana : 0;
+    const purse = AI.feat(pl, 'cpurse', 1) ? AI.combatPurse(game, pl) : null, grim = AI.opt(pl, 'grimoire');
+    let keep = purse ? purse.mana : 0;
     if (purse && purse.capital && pl.mana < keep) {
       const rate = pl.retorts.includes('alchemy') ? 1 : 2, idle = pl.gold - AI.tune(pl, 'threatKeep');
       const m = Math.max(0, Math.min(keep - pl.mana, Math.floor(idle / rate))); pl.gold -= m * rate; pl.mana += m;
@@ -305,9 +304,33 @@ const AI = {
       if (pl.mana < goal.cost && idle > 0 && pl.mana + idle / rate >= goal.cost) { const g = (goal.cost - pl.mana) * rate; pl.gold -= g; pl.mana += Math.floor(g / rate); }
       if (pl.mana >= goal.cost + keep) { const r = Spells.cast(game, pl, goal.id, null); if (r && r.ok !== false) return; }
     }
+    let saving = false;
+    // (0.31.82) un Sceau planaire bloque sa croisade, ou la chasse du boss : la Disjonction d'abord, payée au besoin sur l'or qui dort ; à
+    // défaut, les invocations et les enchantements de troupes attendent un peu. (Annoncé en 0.31.62, mais l'incantation dormait avec un essai.)
+    const brk = AI.sealBreak(game, pl, opts);
+    if (brk) {
+      const rate = pl.retorts.includes('alchemy') ? 1 : 2, need = brk.cost - pl.mana;
+      if (need > 0 && pl.gold - 300 >= need * rate) { pl.gold -= need * rate; pl.mana += need; }
+      if (pl.mana >= brk.cost) { const r = Spells.cast(game, pl, brk.id, brk.target); if (r && r.ok !== false) return; }
+      saving = brk.cost - pl.mana <= Math.max(1, manaIncome) * 10;
+    }
+    // (à l'essai, grimoire) un sort inédit ou un portail a une vraie cible : l'or qui dort paie le mana, et les invocations attendent un peu
+    if (grim) {
+      const rate = pl.retorts.includes('alchemy') ? 1 : 2, top = m => { const n = Math.min(m - pl.mana, Math.floor((pl.gold - 150) / rate)); if (n > 0) { pl.gold -= n * rate; pl.mana += n; } };
+      // de quoi lancer le Glas ou la Démence dans la bataille qui vient
+      const cb = Math.max(0, ...['knell', 'contagious_madness'].filter(id => pl.known.includes(id)).map(id => Magic.spellCost(game, pl, id, true)));
+      if (cb && ((pl.aiTargetCity && game.turn - pl.aiTargetCity.turn <= 3) || Cities.ofPlayer(game, pl.id).some(c => AI.threatNear(game, pl, c) > 0))) { keep = Math.max(keep, cb); top(keep); }
+      const wish = AI.wishSpell(game, pl, manaIncome, army);
+      if (wish) {
+        top(wish.cost + (purse ? keep : 0));
+        if (wish.cost <= pl.mana + Math.max(0, manaIncome) * 3) { const r = Spells.cast(game, pl, wish.id, wish.target); if (r && r.ok !== false) return; }
+        saving = saving || wish.cost - pl.mana <= Math.max(1, manaIncome) * 8;
+      }
+    }
     let best = null, bs = 0;
     for (const id of opts) {
       const sp = DATA.spells[id];
+      if (saving && (sp.kind === 'unitEnchant' || (sp.kind === 'summon' && !['magic_spirit', 'guardian_spirit'].includes(id)))) continue;
       const cost = Magic.spellCost(game, pl, id, false);
       if (cost > pl.mana + manaIncome * 3) continue;
       let sc = 0, target = null;
@@ -356,20 +379,7 @@ const AI = {
         if (!u || Units.strength(game, u) < 300) continue;
         target = { unit: u.id }; sc = Math.min(45, 10 + Units.strength(game, u) / 80);
       }
-      else if (id === 'purify_land') {
-        if (!AI.feat(pl, 'purify', 1)) continue;
-        const own = new Set();
-        for (const c of Cities.ofPlayer(game, pl.id)) for (const [x, y] of World.catchment(game.world, c.x, c.y)) own.add(c.plane + ',' + y * game.world.w + x);
-        let bt = null, bn = 0;
-        for (const k of own) {
-          const [p, i] = k.split(',').map(Number), x = i % game.world.w, y = Math.floor(i / game.world.w);
-          if (!World.get(game.world, p, 'corrupt', x, y)) continue;
-          const n = Spells.corruptAround(game, p, x, y).filter(([cx, cy]) => own.has(p + ',' + (cy * game.world.w + cx))).length;
-          if (n > bn) { bn = n; bt = { plane: p, x, y }; }
-        }
-        if (!bt || bn < 2) continue;
-        target = bt; sc = 8 + bn * 4;
-      }
+      else if (id === 'purify_land') continue;
       else if (id === 'open_rift') {
         // (crusade) une porte vers le meneur de l'autre plan, sous une armée prête à passer
         const t = AI.riftTileFor(game, pl); if (!t) continue;
@@ -394,11 +404,6 @@ const AI = {
         const r = AI.novelPlan(game, pl, id, { cost, manaIncome, army }); if (!r) continue;
         target = r.target; sc = r.sc;
       }
-      else if (AI.feat(pl, 'spells2') && AI.SPELLS2[id]) {
-        // en essai : sorts hostiles, de rappel et de héros que l'IA ne lançait jamais
-        const r = AI.SPELLS2[id](game, pl, { cost, manaIncome, army }); if (!r) continue;
-        target = r.target || null; sc = r.sc;
-      }
       else if (sp.kind === 'summon' && id !== 'floating_island') {
         const d = DATA.units[sp.params.unit];
         const spirit = ['magic_spirit', 'guardian_spirit'].includes(id);
@@ -417,7 +422,7 @@ const AI = {
         target = { city: c.id }; sc = (18 + c.pop / 1000 + (AI.feat(pl, 'wallmagic') && wall && AI.threatNear(game, pl, c) > 0 ? 15 : 0)) * AI.tune(pl, 'cityEnchVal');
       } else if (sp.kind === 'unitEnchant') {
         const u = U.max(army.filter(u => (u.hero || Units.strength(game, u) > 60) && Spells.validate(game, pl, id, { unit: u.id }).ok), u => Units.strength(game, u));
-        if (!u || (sp.upkeep > 3 && !(AI.feat(pl, 'spells2') && sp.upkeep <= manaIncome * 0.25)) || manaIncome - (sp.upkeep || 0) < 0) continue;
+        if (!u || sp.upkeep > 3 || manaIncome - (sp.upkeep || 0) < 0) continue;
         target = { unit: u.id }; sc = (8 + Units.strength(game, u) / 30) * AI.tune(pl, 'unitEnchVal');
       } else if (sp.kind === 'heal' && sp.overland) {
         if (id === 'mass_healing') { const hurt = Spells.healTargets(game, pl, id, null); const d = U.sum(hurt, u => Math.min(5, u.dmg)); if (d < 15) continue; sc = 6 + d / 2; }
@@ -452,7 +457,7 @@ const AI = {
       if (spiritReserve && !['magic_spirit', 'guardian_spirit', 'spell_of_mastery'].includes(id) && sc < 33 && cost > pl.mana - spiritReserve) continue;
       // la bourse n'est entamée que pour le Sort de Maîtrise, un esprit qui liera un nœud (sauf capitale menacée), ou un sort sur une cité menacée
       // (ses murs) ; pas pour une invocation
-      if (keep && cost > pl.mana - keep && id !== 'spell_of_mastery' && !(!purse.capital && ['magic_spirit', 'guardian_spirit'].includes(id))
+      if (keep && cost > pl.mana - keep && id !== 'spell_of_mastery' && !(!(purse && purse.capital) && ['magic_spirit', 'guardian_spirit'].includes(id))
         && !(target && target.city != null && game.cities[target.city] && game.cities[target.city].owner === pl.id && AI.threatNear(game, pl, game.cities[target.city]) > 0)) continue;
       sc *= 0.8 + game.rng.next() * 0.4;
       if (sc > bs) { bs = sc; best = { id, target }; }
@@ -520,10 +525,8 @@ const AI = {
       if (node && node.owner === pl.id && node.x === u.x && node.y === u.y) { Game.meld(game, u.id); continue; }
       if (node) await Game.moveGroup(game, [u.id], node.x, node.y, { noAttack: true });
     }
-    // 3. ingénieurs : (à l'essai, engineers) d'abord le col qui barre la route d'une cité visée ; sinon routes vers la cité voisine la plus proche
-    if (AI.feat(pl, 'engineers')) AI.passCheck(game, pl);
+    // 3. ingénieurs : routes vers la cité voisine la plus proche
     for (const u of mine().filter(u => Units.isEngineer(u))) {
-      if (AI.feat(pl, 'engineers') && pl.aiPass && pl.aiPass.plane === u.plane && await AI.passWork(game, pl, u)) continue;
       if (u.status === 'road') continue;
       if (!World.hasRoad(world, u.plane, u.x, u.y) && !Cities.at(game, u.plane, u.x, u.y)) { u.status = 'road'; continue; }
       const cities = Cities.ofPlayer(game, pl.id).filter(c => c.plane === u.plane);
@@ -644,8 +647,6 @@ const AI = {
       }
       if (target) {
         for (const u of units) u.aiWaitSince = null;
-        // (à l'essai, stackspells) marche sur l'eau ou vol de toute la pile, quand cela raccourcit nettement la route vers la cité visée
-        if (target.kind === 'city' && AI.feat(pl, 'stackspells', 0)) AI.stackSpellFor(game, pl, units, target);
         const mv = await Game.moveGroup(game, units.map(u => u.id), target.x, target.y, target.kind === 'probe' ? { noAttack: true } : {}); if (game.over) return;
         if (mv && !mv.ok && game.units[u0.id] && u0.plane === +k.split(',')[0] && u0.x === +k.split(',')[1] && u0.y === +k.split(',')[2]) AI.markBadTarget(game, pl, u0.plane, target.x, target.y);
         continue;
@@ -660,72 +661,6 @@ const AI = {
     }
   },
 
-  // l'armée et sa cible : tours de marche aujourd'hui, et avec Marche sur l'eau majeure ou Vol majeur sur toute la pile.
-  // Lancé si le sort fait gagner 3 tours au moins (ou ouvre une route qui n'existait pas) et que le mana suffit sans vider la réserve.
-  // ---------- en essai (AI.PENDING.engineers) : percer les cols ----------
-  // l'IA ne formait jamais d'ingénieurs : avec les montagnes infranchissables sans route, une cité voisine derrière un col
-  // restait hors d'atteinte de ses armées. Tous les 8 tours : la cité étrangère connue la plus proche (≤ 14 cases) qu'une troupe
-  // à pied ne peut atteindre mais qu'un ingénieur atteint. pl.aiPass = { plane, city (d'où partir), tx, ty }
-  passCheck(game, pl) {
-    if (pl.aiPass && !(c => c && c.owner !== pl.id)(Cities.at(game, pl.aiPass.plane, pl.aiPass.tx, pl.aiPass.ty))) pl.aiPass = null;
-    if (!Move.mountainsBlock(game) || (game.turn + pl.id) % 8 || (pl.aiPass && game.turn - pl.aiPass.turn < 40)) return;
-    const world = game.world, mine = Cities.ofPlayer(game, pl.id);
-    const foes = Object.values(game.cities).filter(c => c.owner !== pl.id && (c.owner < 0 || !['peace', 'alliance'].includes(pl.diplo[c.owner])) && Intel.knows(game, pl, c.plane, c.x, c.y));
-    let best = null;
-    for (const f of foes) {
-      const home = U.min(mine.filter(c => c.plane === f.plane), c => World.dist(world, c.x, c.y, f.x, f.y));
-      if (!home) continue;
-      const d = World.dist(world, home.x, home.y, f.x, f.y);
-      if (d > 14 || (best && d >= best.d)) continue;
-      // les troupes à pied du peuple de la cité (s'il en a qui ne passent pas les montagnes) ; l'ingénieur part de la cité la plus proche qui sait le former
-      const types = (DATA.races[home.race] && DATA.races[home.race].units) || [];
-      const foot = types.find(t => { const u = DATA.units[t]; return AI.isMilitary(t) && !u.flying && !u.abilities.mountaineer && !u.abilities.pathfinding; });
-      const yard = U.min(mine.filter(c => c.plane === f.plane && Cities.buildableUnits(game, c).some(t => DATA.units[t].abilities.construction)), c => World.dist(world, c.x, c.y, f.x, f.y));
-      const eng = yard && Cities.buildableUnits(game, yard).find(t => DATA.units[t].abilities.construction);
-      if (!foot || !eng) continue;
-      const fake = t => ({ id: -1, type: t, owner: pl.id, plane: home.plane, x: home.x, y: home.y, ench: [], xp: 0, weapon: 0, dmg: 0, hero: null, items: null, moves: 2 });
-      if (Move.findPath(game, [fake(foot)], home.plane, f.x, f.y, { maxNodes: 6000 })) continue;
-      if (!Move.roadPath(game, [fake(eng)], home.plane, f.x, f.y, { maxNodes: 6000 })) continue;
-      best = { plane: home.plane, city: yard.id, tx: f.x, ty: f.y, turn: game.turn, d };
-    }
-    if (best) { delete best.d; pl.aiPass = best; pl._passN = (pl._passN || 0) + 1; }
-  },
-  // l'ingénieur va à la première montagne sans route du trajet vers la cité visée et y trace la route ; true : il est occupé
-  async passWork(game, pl, u) {
-    const P = pl.aiPass, world = game.world;
-    const onMtn = (x, y) => World.terr(world, u.plane, x, y) === T.MOUNTAIN && !World.hasRoad(world, u.plane, x, y);
-    if (u.status === 'road' && onMtn(u.x, u.y)) return true;
-    const path = Move.roadPath(game, [u], u.plane, P.tx, P.ty, { maxNodes: 6000 });
-    const step = path && path.find(p => onMtn(p.x, p.y));
-    if (!step) { if (!path || !path.some(p => onMtn(p.x, p.y))) pl.aiPass = null; return false; }   // le col est ouvert
-    if (u.x !== step.x || u.y !== step.y) await Game.moveGroup(game, [u.id], step.x, step.y, { noAttack: true });
-    if (game.units[u.id] && u.x === step.x && u.y === step.y) { u.status = 'road'; pl._passRoad = (pl._passRoad || 0) + 1; }
-    return true;
-  },
-  stackSpellFor(game, pl, units, target) {
-    if (pl.casting) return false;
-    const opts = ['water_walking_mass', 'flight_mass'].filter(id => Spells.knownFor(game, pl).includes(id));
-    if (!opts.length) return false;
-    const u0 = units[0], T0 = { plane: u0.plane, x: u0.x, y: u0.y };
-    const turns = us => { const path = Move.findPath(game, us, u0.plane, target.x, target.y, {}); if (!path || !path.length) return Infinity;
-      const per = Math.max(1, Math.min(...Move.pacers(game, us).map(u => Units.maxMoves(game, u)))); return (Move.stepTurns(0, per, path).pop() || 0) + 1; };
-    const now = turns(units);
-    let best = null;
-    for (const id of opts) {
-      const who = Spells.stackUnits(game, pl, id, T0); if (!who.length) continue;
-      const cost = Spells.castCost(game, pl, id, T0); if (cost > pl.mana * 0.6) continue;
-      const minor = DATA.spells[id].params.enchant;
-      for (const u of who) u.ench.push(minor);
-      const t = turns(units);
-      for (const u of who) u.ench.splice(u.ench.lastIndexOf(minor), 1);
-      const gain = now - t;
-      if (t < Infinity && (gain >= 3 || now === Infinity) && (!best || t < best.t || (t === best.t && cost < best.cost))) best = { id, t, cost };
-    }
-    if (!best) return false;
-    const r = Spells.cast(game, pl, best.id, T0);
-    if (r && r.ok !== false) { pl._stackCasts = (pl._stackCasts || 0) + 1; return true; }
-    return false;
-  },
   // en expédition sur un plan où le sorcier n'a aucune cité : la cité ennemie connue la plus proche, sinon l'inconnu,
   // sinon le retour par une tour (le départ est organisé par AI.tripUnits)
   async planeTrip(game, pl, units, power) {
@@ -1439,9 +1374,10 @@ const Diplomacy = {
         // points, survie de 83 à 97 %, 3 cités de plus au tour 150). Difficile : le même seuil, trois fois moins souvent (nuit 6 :
         // +54 ± 24 points sur Difficile sans paix, quand la paix de Hardcore en donne +92 : Difficile à mi-chemin de Hardcore).
         // Envers le joueur, la règle reste celle des autres niveaux.
-        const pkey = !b.human && AI.feat(a, 'peace', 3), phalf = !b.human && !pkey && AI.feat(a, 'peace', 2);
-        const pRel = b.human ? 15 : AI.tune(a, 'peaceRel') != null ? AI.tune(a, 'peaceRel') : pkey || phalf ? -10 : 15;
-        const pChance = b.human ? 0.05 : AI.tune(a, 'peaceChance') != null ? AI.tune(a, 'peaceChance') : pkey ? 0.15 : phalf ? 0.06 : 0.05;
+        const hum = b.human || (b.benchHuman && AI.opt(a, 'joueur'));   // (au banc, joueur : le sorcier observé est traité comme le joueur)
+        const pkey = !hum && AI.feat(a, 'peace', 3), phalf = !hum && !pkey && AI.feat(a, 'peace', 2);
+        const pRel = hum ? 15 : AI.tune(a, 'peaceRel') != null ? AI.tune(a, 'peaceRel') : pkey || phalf ? -10 : 15;
+        const pChance = hum ? 0.05 : AI.tune(a, 'peaceChance') != null ? AI.tune(a, 'peaceChance') : pkey ? 0.15 : phalf ? 0.06 : 0.05;
         if ((a.diplo[b.id] || 'none') === 'none' && !hunt && r > pRel && game.rng.chance(pChance)) {   // (l'état a pu changer plus haut : pas de paix offerte juste après une déclaration de guerre)
           if (b.human) { Diplomacy.offer(game, b, { from: a.id, kind: 'peace', turn: game.turn }); Game.log(game, b.id, a.name + ' vous propose un pacte de paix.', { diplo: a.id, offer: true }); }
           else Diplomacy.propose(game, a.id, b.id, 'peace');
@@ -1452,72 +1388,27 @@ const Diplomacy = {
   },
 };
 
-// ---------- en essai (AI.PENDING.spells2) : les sorts de carte que l'IA ne lançait jamais ----------
-// chaque entrée rend { sc, target } ou null ; le sort doit partir ce tour-ci quand il vise des troupes (elles bougent)
+// ---------- l'IA et les sorts qui déplacent une pile ----------
 Object.assign(AI, {
   wars(game, pl) { return game.players.filter(o => o.alive && o !== pl && pl.contact[o.id] && pl.diplo[o.id] === 'war'); },
-  // les piles ennemies vues : force, distance à notre cité la plus proche
-  seenFoeStacks(game, pl) {
-    const foes = new Set(AI.wars(game, pl).map(o => o.id)), out = new Map(), mine = Cities.ofPlayer(game, pl.id);
-    for (const u of Object.values(game.units)) {
-      if (!foes.has(u.owner) || !Intel.sees(game, pl, u.plane, u.x, u.y) || Intel.hiddenFrom(game, pl.id, u)) continue;
-      const k = u.plane + ',' + u.x + ',' + u.y; if (!out.has(k)) out.set(k, { plane: u.plane, x: u.x, y: u.y, units: [], str: 0 });
-      const s = out.get(k); s.units.push(u); s.str += Units.strength(game, u);
+  // (à l'essai, grimoire) le sort inédit ou le portail qui a le plus à offrir maintenant, mana ou pas
+  wishSpell(game, pl, manaIncome, army) {
+    let best = null;
+    for (const id of Spells.castable(game, pl)) {
+      const jump = id === 'dimension_door' || id === 'town_portal'; if (!jump && !DATA.spells[id].novel) continue;
+      const cost = Magic.spellCost(game, pl, id, false), r = jump ? AI.jumpPlan(game, pl, id, cost) : AI.novelPlan(game, pl, id, { cost, manaIncome, army, wish: true });
+      if (r && (!best || r.sc > best.sc) && Spells.validate(game, pl, id, r.target).ok) best = { id, target: r.target, sc: r.sc, cost };
     }
-    for (const s of out.values()) { const c = U.min(mine.filter(c => c.plane === s.plane), c => World.dist(game.world, c.x, c.y, s.x, s.y)); s.dist = c ? World.dist(game.world, c.x, c.y, s.x, s.y) : 99; }
-    return [...out.values()];
+    return best;
+  },
+  // le Sceau planaire qui lui barre l'autre plan, et la plus forte de ses Disjonctions, si elle a au moins une chance sur cinq de le briser
+  sealBreak(game, pl, opts) {
+    const ids = ['disjunction_true', 'disjunction'].filter(id => opts.includes(id)); if (!ids.length || !AI.sealed(game) || !AI.crusadeTarget(game, pl)) return null;
+    const t = Spells.disjTargets(game, pl).find(x => x.g === 'planar_seal'); if (!t) return null;
+    const id = ids[0], str = (DATA.spells[id].cost || 200) * (id === 'disjunction_true' ? 3 : 1);
+    return Spells.dispelChance(game, str, 'planar_seal', t.o.id) >= 0.2 ? { id, cost: Magic.spellCost(game, pl, id, false), target: { player: t.o.id, spell: 'planar_seal' } } : null;
   },
   now(game, pl, cost) { return cost <= pl.skillLeft; },   // le sort part ce tour-ci (sinon la cible aura bougé)
-  SPELLS2: {
-    fire_storm(game, pl, o) { return AI.stackSpell(game, pl, 'fire_storm', o, 45); },
-    ice_storm(game, pl, o) { return AI.stackSpell(game, pl, 'ice_storm', o, 45); },
-    black_wind(game, pl, o) { return AI.stackSpell(game, pl, 'black_wind', o, 50); },
-    stasis(game, pl, o) {
-      if (!AI.now(game, pl, o.cost)) return null;
-      const s = U.max(AI.seenFoeStacks(game, pl).filter(s => s.dist <= 4 && Spells.validate(game, pl, 'stasis', { plane: s.plane, x: s.x, y: s.y }).ok), s => s.str);
-      return s && s.str >= 200 ? { sc: 20 + s.str / 60, target: { plane: s.plane, x: s.x, y: s.y } } : null;
-    },
-    disjunction(game, pl, o) { return AI.disjSpell(game, pl, 'disjunction', 1); },
-    disjunction_true(game, pl, o) { return AI.disjSpell(game, pl, 'disjunction_true', 3); },
-    spell_binding(game, pl, o) {
-      let best = null, bv = 0;
-      for (const f of AI.wars(game, pl)) for (const g of f.globals) { if (pl.globals.includes(g)) continue; const v = AI.globalValue(game, pl, g) + (AI.HOSTILE_GLOBALS.includes(g) ? 20 : 0); if (v > bv) { bv = v; best = { player: f.id, spell: g }; } }
-      return best && bv >= 25 ? { sc: 20 + bv / 2, target: best } : null;
-    },
-    spell_blast(game, pl, o) {
-      const f = U.max(AI.wars(game, pl).concat(game.players.filter(x => x.alive && x !== pl && pl.contact[x.id] && x.casting && x.casting.id === 'spell_of_mastery')).filter(x => x.casting && pl.mana >= o.cost + x.casting.progress), x => x.casting.progress);
-      if (!f) return null;
-      const som = f.casting.id === 'spell_of_mastery';
-      return som || f.casting.progress >= 250 ? { sc: som ? 95 : 15 + f.casting.progress / 40, target: { player: f.id } } : null;
-    },
-    drain_power(game, pl, o) { const f = U.max(AI.wars(game, pl), x => Intel.powerOf(game, pl, x.id)); return f ? { sc: 13, target: { player: f.id } } : null; },
-    cruel_unminding(game, pl, o) { const f = U.max(AI.wars(game, pl), x => Intel.powerOf(game, pl, x.id)); return f ? { sc: 16, target: { player: f.id } } : null; },
-    subversion(game, pl, o) { const f = U.max(AI.wars(game, pl), x => U.sum(game.players.filter(y => y.alive && y !== x && y !== pl), y => (y.relations && y.relations[x.id]) || 0)); return f ? { sc: 12, target: { player: f.id } } : null; },
-    warp_node(game, pl, o) {
-      const foes = new Set(AI.wars(game, pl).map(x => x.id));
-      const s = U.max(game.sites.filter(s => s.type === 'node' && foes.has(s.owner) && s.warped == null && Intel.knows(game, pl, s.plane, s.x, s.y)), s => s.power || 0);
-      return s ? { sc: 14 + (s.power || 0), target: { plane: s.plane, x: s.x, y: s.y } } : null;
-    },
-    corruption(game, pl, o) { return AI.foeTileSpell(game, pl, 'corruption', 10); },
-    raise_volcano(game, pl, o) { return AI.foeTileSpell(game, pl, 'raise_volcano', 13); },
-    resurrection(game, pl, o) {
-      const d = U.max(pl.deadHeroes || [], x => x.xp || 0); if (!d || (d.xp || 0) < 120) return null;
-      return Spells.validate(game, pl, 'resurrection', { hero: d.type }).ok ? { sc: 22 + (d.xp || 0) / 40, target: { hero: d.type } } : null;
-    },
-    summon_hero(game, pl, o) { return Heroes.heroCount(game, pl) < 4 ? { sc: 28 } : null; },
-    summon_champion(game, pl, o) { return Heroes.heroCount(game, pl) < 6 ? { sc: 45 } : null; },
-    incarnation(game, pl, o) { return { sc: 50 }; },
-    great_unsummoning(game, pl, o) {
-      const foes = new Set(AI.wars(game, pl).map(x => x.id)), fan = u => Units.isFantastic(u) && !Units.stats(game, u).ab.magicImmunity;
-      const theirs = U.sum(Object.values(game.units).filter(u => foes.has(u.owner) && fan(u)), u => Units.strength(game, u)), ours = U.sum(o.army.filter(fan), u => Units.strength(game, u));
-      return theirs > ours * 2 + 600 ? { sc: 20 + (theirs - ours) / 150 } : null;
-    },
-    death_wish(game, pl, o) {
-      const foes = new Set(AI.wars(game, pl).map(x => x.id)), nor = u => Units.isNormal(u);
-      const theirs = U.sum(Object.values(game.units).filter(u => foes.has(u.owner) && nor(u)), u => Units.strength(game, u)), ours = U.sum(o.army.filter(nor), u => Units.strength(game, u));
-      return theirs > ours * 1.3 + 500 ? { sc: 25 + (theirs - ours) / 150 } : null;
-    },
-  },
   // (0.31.71) Porte dimensionnelle et Portail urbain : seulement lancés tout de suite (la pile ne doit pas bouger d'ici là)
   jumpPlan(game, pl, id, cost) {
     if (!AI.now(game, pl, cost)) return null;
@@ -1561,32 +1452,5 @@ Object.assign(AI, {
       }
     }
     return best;
-  },
-  // une tempête sur la pile ennemie vue la plus menaçante (près de nos cités d'abord)
-  stackSpell(game, pl, id, o, base) {
-    if (!AI.now(game, pl, o.cost)) return null;
-    const s = U.max(AI.seenFoeStacks(game, pl).filter(s => s.str >= 150 && Spells.validate(game, pl, id, { plane: s.plane, x: s.x, y: s.y }).ok), s => s.str * (s.dist <= 5 ? 2 : 1));
-    return s ? { sc: Math.min(base, 10 + s.str / 50) * (s.dist <= 5 ? 1.3 : 1), target: { plane: s.plane, x: s.x, y: s.y } } : null;
-  },
-  disjSpell(game, pl, id, mult) {
-    const str = (DATA.spells[id].cost || 200) * mult;
-    // (0.31.62) un Sceau planaire qui bloque sa croisade (ou la chasse du boss) passe avant tout, même à une chance sur quatre
-    const blocked = AI.sealed(game) && AI.crusadeTarget(game, pl);
-    const w = x => (blocked && x.g === 'planar_seal' ? 4 : AI.HOSTILE_GLOBALS.includes(x.g) ? 2 : 1);
-    const t = U.max(Spells.disjTargets(game, pl).filter(x => pl.diplo[x.o.id] === 'war' || AI.HOSTILE_GLOBALS.includes(x.g)), x => w(x) * Spells.dispelChance(game, str, x.g, x.o.id));
-    if (!t) return null;
-    const p = Spells.dispelChance(game, str, t.g, t.o.id), seal = blocked && t.g === 'planar_seal';
-    return p >= (seal ? 0.2 : 0.3) ? { sc: (seal ? 90 : AI.HOSTILE_GLOBALS.includes(t.g) ? 50 : 20) * p, target: { player: t.o.id, spell: t.g } } : null;
-  },
-  // une case des terres d'une cité ennemie (vue, à minerai ou fertile) : Corruption, Éruption
-  foeTileSpell(game, pl, id, sc) {
-    const foes = new Set(AI.wars(game, pl).map(x => x.id)), w = game.world;
-    let best = null, bv = 0;
-    for (const c of Intel.knownCities(game, pl).filter(c => foes.has(c.owner))) for (const [x, y] of World.catchment(w, c.x, c.y)) {
-      if (!Intel.knows(game, pl, c.plane, x, y) || Spells.tileCheck(game, pl, id, { plane: c.plane, x, y })) continue;
-      const v = (World.get(w, c.plane, 'mineral', x, y) ? 3 : 0) + (World.terr(w, c.plane, x, y) === T.GRASS ? 1 : 0) + Cities.citizens(c) / 10;
-      if (v > bv) { bv = v; best = { plane: c.plane, x, y }; }
-    }
-    return best ? { sc: sc + bv, target: best } : null;
   },
 });

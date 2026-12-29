@@ -256,7 +256,7 @@ Object.assign(AI, {
       case 'wind_mastery': return 12;
       case 'holy_arms': case 'crusade': return normals >= 6 ? 40 : 15;
       case 'charm_of_life': return 35;
-      case 'life_force': return AI.feat(pl, 'spells2') ? (foeBooks('death') >= 6 ? 35 : 0) : 30;   // (en essai : rien à gagner sans rival de la Mort)
+      case 'life_force': return 30;
       case 'herb_mastery': return 30;
       case 'tranquility': return foeBooks('chaos') >= 6 ? 35 : 0;
       case 'evil_omens': return foeBooks('life', 'nature') >= 6 ? 35 : 5;

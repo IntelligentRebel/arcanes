@@ -1,5 +1,5 @@
 // v0.31.7 : en combat automatique, les civils (ingénieurs, colons, éclaireurs) du joueur ne vont pas au contact tant qu'il reste
-// des combattants dans leur camp ; ils s'écartent de l'ennemi. L'IA, elle, à l'essai (AI.PENDING.civilians).
+// des combattants dans leur camp ; ils s'écartent de l'ennemi. L'IA, elle, ne la suit pas (essai rejeté au banc 30).
 const { loadEngine } = require('./load');
 const E = loadEngine(); E.AI.LAB = false; const { Game, Units, World, Cities, Battle, RNG, CombatAI } = E;
 const ok = (c, m) => { console.log((c ? 'OK   ' : 'ÉCHEC') + ' ' + m); if (!c) process.exitCode = 1; };
@@ -28,5 +28,3 @@ const H = run(40, true), AIr = run(40, false);
 console.log('      joueur :', JSON.stringify(H), ' IA (règle à l\'essai, non active) :', JSON.stringify(AIr));
 ok(H.civHits === 0, 'joueur en automatique : aucun ingénieur ne charge tant que l\'élémentaire combat (' + H.civHits + ' attaques)');
 ok(H.civDead <= AIr.civDead, 'et ils meurent moins (' + H.civDead + ' contre ' + AIr.civDead + ' sur ' + H.civ + ')');
-E.AI.LAB = true; const L = run(40, false); E.AI.LAB = false;
-ok(L.civHits === 0, 'banc (AI.LAB) : l\'IA applique la règle à l\'essai (' + L.civHits + ' attaques)');

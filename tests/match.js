@@ -85,7 +85,18 @@ function bossOf(E, game, plane0, sc) {
     over: top == null ? 0 : E.Cities.ofPlayer(game, top).filter(c => c.plane === plane0).length };
 }
 
+// (banc 31) une erreur pendant le tour d'une IA est rattrapée par le moteur, qui l'écrit dans la console et passe au sorcier suivant : le banc la compte
+// désormais parmi les anomalies. Les bancs 20 à 30, joués dans le navigateur, en ont eu des dizaines par partie sans rien signaler (Crisis manquait à la page).
 async function playOne(E, job) {
+  const con = console, ce = con.error, errs = { n: 0, ex: null };
+  con.error = function (...a) { errs.n++; if (!errs.ex) errs.ex = a.map(x => (x && x.stack) || String(x)).join(' ').replace(/\s+/g, ' ').slice(0, 260); };
+  try {
+    const res = await playGame(E, job);
+    if (errs.n) { res.inv = Object.assign({}, res.inv, { 'erreur pendant le tour d\'une IA': errs.n }); res.invEx = Object.assign({}, res.invEx, { 'erreur pendant le tour d\'une IA': errs.ex }); }
+    return res;
+  } finally { con.error = ce; }
+}
+async function playGame(E, job) {
   const t0 = Date.now();
   // (banc 30) le jeu tel qu'il est livré : les essais d'IA (AI.PENDING) dorment, sauf pour le sorcier dont l'expérience les nomme (exp.nom = true).
   // Les bancs 24 à 29 les avaient laissés actifs chez tous les sorciers, témoin compris.
@@ -94,7 +105,8 @@ async function playOne(E, job) {
   const LB = typeof Lab !== 'undefined' ? Lab : require('./lab29'); LB.start(E, job); const mes = {};
   // subjexp : l'expérience ne s'applique qu'au sorcier observé (sinon à toutes les IA)
   E.AI.EXP = job.subjexp ? {} : job.exp || {};
-  const w = E.DATA.wizards[(job.seed * 3) % E.DATA.wizards.length];
+  // sorciers : le sorcier observé tiré parmi ceux-là seulement (banc 31 : ceux dont les livres donnent les sorts inédits)
+  const w = job.sorciers ? E.DATA.wizards[job.sorciers[job.seed % job.sorciers.length]] : E.DATA.wizards[(job.seed * 3) % E.DATA.wizards.length];
   // oppmix : des adversaires de niveaux mêlés, qui tournent d'une carte à l'autre
   const mix = job.oppmix ? job.oppmix.split(',') : null;
   const levels = mix ? [0, 1, 2].map(i => mix[(i + job.seed) % mix.length]) : [job.opp, job.opp, job.opp];
@@ -165,7 +177,7 @@ async function playOne(E, job) {
     for (const id in game.cities) { const c = game.cities[id]; if (c.owner < 0 || !game.players[c.owner] || !game.players[c.owner].alive) continue; const e = E.Cities.econ(game, c);
       reb += e.rebels || 0; cit += e.citizens || 0; nc[c.owner] = (nc[c.owner] || 0) + 1; if (c.owner === 0) { reb0 += e.rebels || 0; cit0 += e.citizens || 0; } }
     res.rebels = cit ? +(reb / cit).toFixed(3) : 0; res.rebels0 = cit0 ? +(reb0 / cit0).toFixed(3) : 0; res.maxCities = Math.max(0, ...Object.values(nc)); }
-  if (job.lab) { const s2 = sc.slice().sort((a, b) => b - a); Object.assign(mes, { meneurs: LB.stats.lead, batailles: LB.stats.fights, parBataille: LB.stats.fights ? +(LB.stats.men / LB.stats.fights).toFixed(2) : 0, promotions: LB.stats.promos, promoObs: LB.stats.promos0, promoRiv: LB.stats.promos - LB.stats.promos0, congedies: LB.stats.sacked, avance: +(s2[0] / Math.max(1, s2[1])).toFixed(2), sVivants: game.players.filter(p => p.alive).length }); res.mes = mes; }
+  if (job.lab) { const s2 = sc.slice().sort((a, b) => b - a); Object.assign(mes, { meneurs: LB.stats.lead, batailles: LB.stats.fights, parBataille: LB.stats.fights ? +(LB.stats.men / LB.stats.fights).toFixed(2) : 0, promotions: LB.stats.promos, promoObs: LB.stats.promos0, promoRiv: LB.stats.promos - LB.stats.promos0, congedies: LB.stats.sacked, perduesX: hunt.lostX, inObs: LB.stats.inObs, inRiv: LB.stats.inRiv, inSus: game.players.reduce((n, p) => n + p.known.filter(id => E.DATA.spells[id] && E.DATA.spells[id].novel && !E.DATA.spells[id].legend).length, 0), inSortes: Object.keys(LB.stats.by).length, prises: LB.stats.prises, avance: +(s2[0] / Math.max(1, s2[1])).toFixed(2), sVivants: game.players.filter(p => p.alive).length }); res.mes = mes; }
   if (marks[150]) { res.score150 = marks[150].score; res.rank150 = marks[150].rank; }
   for (const c in marks) { res['score' + c] = marks[c].score; res['rank' + c] = marks[c].rank; }
   // le meneur du tour 100 l'est-il encore à la fin, et de combien (le pacte contre le meneur se mesure ainsi)

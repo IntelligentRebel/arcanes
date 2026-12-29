@@ -1,4 +1,4 @@
-// v0.31.2 : seule la coalition invoque le Démon légendaire ; en essai (truestanding), la force globale de chacun connue telle qu'elle est.
+// v0.31.2 : seule la coalition invoque le Démon légendaire.
 const { loadEngine } = require('./load');
 const E = loadEngine(); E.AI.LAB = false;   // le jeu livré
 const { Game, Units, Diplomacy, Rite, AI, DATA } = E;
@@ -34,13 +34,3 @@ g.opts.rite = { coalition: false };
 ok(Rite.members(g, p1.id).length === P.length - 1, 'ancien pacte : tous ceux qui le connaissent (' + Rite.members(g, p1.id).length + ')');
 g.opts.rite = null;
 Diplomacy.leaderFor = lf;
-
-// la force globale connue (essai) : le meneur au sens des vrais chiffres, pas de ce qu'on en voit
-for (let i = 0; i < 40; i++) Units.create(g, 'Paladin', p1.id, g.cities[p1.fortress].plane, g.cities[p1.fortress].x, g.cities[p1.fortress].y);
-const truth = [p1, p2, p3, hum].map(p => Math.round(Rite.standing(g, p)));
-E.AI.LAB = true; g.turn = 81;
-const a = Diplomacy.leaderFor(g, p2, 1.25, 1.6);
-ok(a && a.id === p1.id, 'avec la force globale connue, ' + p2.name + ' voit en ' + p1.name + ' le meneur (vrais poids ' + truth.join(', ') + ')');
-E.AI.LAB = false; g.turn = 82;
-const b = Diplomacy.leaderFor(g, p2, 1.25, 1.6);
-console.log('      sans : ' + (b ? 'meneur ' + g.players[b.id].name : 'pas de meneur') + ' (armée de ' + p1.name + ' estimée d\'après ce qu\'il en a vu)');

@@ -13013,7 +13013,7 @@
    "src/engine/turn.js:99",
    "src/engine/turn.js:651",
    "src/engine/spells.js:31",
-   "src/engine/ai.js:1281"
+   "src/engine/ai.js:1216"
   ]
  },
  "unités": {
@@ -16277,29 +16277,29 @@
  },
  "Aucun traité": {
   "at": [
-   "src/engine/ai.js:1197"
+   "src/engine/ai.js:1132"
   ]
  },
  "Pacte de paix": {
   "at": [
-   "src/engine/ai.js:1197"
+   "src/engine/ai.js:1132"
   ]
  },
  "Alliance": {
   "at": [
-   "src/engine/ai.js:1197",
+   "src/engine/ai.js:1132",
    "src/ui/panels.js:434"
   ]
  },
  "Guerre": {
   "at": [
-   "src/engine/ai.js:1197",
+   "src/engine/ai.js:1132",
    "src/ui/panels.js:448"
   ]
  },
  "{0} a rompu son traité et vous attaque !": {
   "at": [
-   "src/engine/ai.js:1215"
+   "src/engine/ai.js:1150"
   ],
   "args": [
    "pa.name"
@@ -16307,7 +16307,7 @@
  },
  "Vous êtes en guerre contre {0}.": {
   "at": [
-   "src/engine/ai.js:1219"
+   "src/engine/ai.js:1154"
   ],
   "args": [
    "pb.name"
@@ -16315,7 +16315,7 @@
  },
  "{0} vous déclare la guerre.": {
   "at": [
-   "src/engine/ai.js:1219"
+   "src/engine/ai.js:1154"
   ],
   "args": [
    "pa.name"
@@ -16323,12 +16323,12 @@
  },
  "Seulement avec un sorcier en paix ou allié.": {
   "at": [
-   "src/engine/ai.js:1234"
+   "src/engine/ai.js:1169"
   ]
  },
  "{0} rouvre son territoire à vos troupes.": {
   "at": [
-   "src/engine/ai.js:1236"
+   "src/engine/ai.js:1171"
   ],
   "args": [
    "U.cap(Players.nameFor(game, b, a))"
@@ -16336,7 +16336,7 @@
  },
  "{0} vous interdit son territoire{1}": {
   "at": [
-   "src/engine/ai.js:1240"
+   "src/engine/ai.js:1175"
   ],
   "args": [
    "U.cap(Players.nameFor(game, b, a))",
@@ -16345,7 +16345,7 @@
  },
  " : {0} à la frontière.": {
   "at": [
-   "src/engine/ai.js:1240",
+   "src/engine/ai.js:1175",
    "src/ui/panels.js:436"
   ],
   "args": [
@@ -16354,23 +16354,23 @@
  },
  "unité est reconduite": {
   "at": [
-   "src/engine/ai.js:1240",
-   "src/engine/ai.js:1279",
-   "src/engine/ai.js:1280"
+   "src/engine/ai.js:1175",
+   "src/engine/ai.js:1214",
+   "src/engine/ai.js:1215"
   ]
  },
  "unités sont reconduites": {
   "at": [
-   "src/engine/ai.js:1240",
-   "src/engine/ai.js:1240",
-   "src/engine/ai.js:1279",
-   "src/engine/ai.js:1279"
+   "src/engine/ai.js:1175",
+   "src/engine/ai.js:1175",
+   "src/engine/ai.js:1214",
+   "src/engine/ai.js:1214"
   ],
   "hint": "pluriel de « unité est reconduite »"
  },
  "{0} étend son territoire, qu'elle vous interdit : {1} à la frontière.": {
   "at": [
-   "src/engine/ai.js:1279"
+   "src/engine/ai.js:1214"
   ],
   "args": [
    "U.cap(Players.nameFor(game, b, pa.id))",
@@ -16379,7 +16379,7 @@
  },
  "{0} étend son territoire, qu'il vous interdit : {1} à la frontière.": {
   "at": [
-   "src/engine/ai.js:1280"
+   "src/engine/ai.js:1215"
   ],
   "args": [
    "U.cap(Players.nameFor(game, b, pa.id))",
@@ -16388,7 +16388,7 @@
  },
  "{0} {1}{2} sur votre territoire, qui lui est interdit : {3} à la frontière.": {
   "at": [
-   "src/engine/ai.js:1281"
+   "src/engine/ai.js:1216"
   ],
   "args": [
    "U.n(n, 'unité', 'unités')",
@@ -16399,27 +16399,27 @@
  },
  " se trouvaient": {
   "at": [
-   "src/engine/ai.js:1281"
+   "src/engine/ai.js:1216"
   ]
  },
  " se trouvait": {
   "at": [
-   "src/engine/ai.js:1281"
+   "src/engine/ai.js:1216"
   ]
  },
  "elles sont reconduites": {
   "at": [
-   "src/engine/ai.js:1281"
+   "src/engine/ai.js:1216"
   ]
  },
  "elle est reconduite": {
   "at": [
-   "src/engine/ai.js:1281"
+   "src/engine/ai.js:1216"
   ]
  },
  "{0} accepte : faisons front ensemble contre {1}.": {
   "at": [
-   "src/engine/ai.js:1307"
+   "src/engine/ai.js:1242"
   ],
   "args": [
    "pb.name",
@@ -16428,7 +16428,7 @@
  },
  "{0} accepte votre présent.": {
   "at": [
-   "src/engine/ai.js:1309"
+   "src/engine/ai.js:1244"
   ],
   "args": [
    "pb.name"
@@ -16436,7 +16436,7 @@
  },
  "La guerre est déclarée.{0}": {
   "at": [
-   "src/engine/ai.js:1310"
+   "src/engine/ai.js:1245"
   ],
   "args": [
    "broke ? ' Rompre un traité vous coûte l\\'estime de tous les sorciers.' : ''"
@@ -16444,12 +16444,12 @@
  },
  " Rompre un traité vous coûte l'estime de tous les sorciers.": {
   "at": [
-   "src/engine/ai.js:1310"
+   "src/engine/ai.js:1245"
   ]
  },
  "{0} vous a déjà répondu ce tour-ci.": {
   "at": [
-   "src/engine/ai.js:1314"
+   "src/engine/ai.js:1249"
   ],
   "args": [
    "pb.name"
@@ -16457,7 +16457,7 @@
  },
  "{0} accepte : {1}.": {
   "at": [
-   "src/engine/ai.js:1317"
+   "src/engine/ai.js:1252"
   ],
   "args": [
    "pb.name",
@@ -16466,7 +16466,7 @@
  },
  "{0} refuse.": {
   "at": [
-   "src/engine/ai.js:1319"
+   "src/engine/ai.js:1254"
   ],
   "args": [
    "pb.name"
@@ -16474,9 +16474,9 @@
  },
  "{0} vous déclare la guerre !": {
   "at": [
-   "src/engine/ai.js:1397",
-   "src/engine/ai.js:1426",
-   "src/engine/ai.js:1433"
+   "src/engine/ai.js:1332",
+   "src/engine/ai.js:1361",
+   "src/engine/ai.js:1368"
   ],
   "args": [
    "a.name"
@@ -16484,9 +16484,9 @@
  },
  "Guerre déclarée à {0}.": {
   "at": [
-   "src/engine/ai.js:1398",
-   "src/engine/ai.js:1427",
-   "src/engine/ai.js:1434",
+   "src/engine/ai.js:1333",
+   "src/engine/ai.js:1362",
+   "src/engine/ai.js:1369",
    "src/engine/diplo.js:126"
   ],
   "args": [
@@ -16495,7 +16495,7 @@
  },
  "{0} vous propose la paix{1}.": {
   "at": [
-   "src/engine/ai.js:1407"
+   "src/engine/ai.js:1342"
   ],
   "args": [
    "a.name",
@@ -16504,12 +16504,12 @@
  },
  ", avec des concessions": {
   "at": [
-   "src/engine/ai.js:1407"
+   "src/engine/ai.js:1342"
   ]
  },
  "{0} et {1} signent la paix.": {
   "at": [
-   "src/engine/ai.js:1409"
+   "src/engine/ai.js:1344"
   ],
   "args": [
    "U.cap(Players.nameFor(game, v, a.id))",
@@ -16518,7 +16518,7 @@
  },
  "{0} vous propose un pacte de paix.": {
   "at": [
-   "src/engine/ai.js:1446"
+   "src/engine/ai.js:1382"
   ],
   "args": [
    "a.name"
@@ -16526,7 +16526,7 @@
  },
  "{0} et {1} font la paix pour faire front contre {2}.": {
   "at": [
-   "src/engine/aiplus.js:95"
+   "src/engine/aiplus.js:94"
   ],
   "args": [
    "U.cap(Players.nameFor(game, v, a.id))",
@@ -16536,7 +16536,7 @@
  },
  "{0} vous déclare la guerre : votre avance l'inquiète{1}": {
   "at": [
-   "src/engine/aiplus.js:109"
+   "src/engine/aiplus.js:107"
   ],
   "args": [
    "a.name",
@@ -16545,12 +16545,12 @@
  },
  ", et d'autres sorciers pourraient suivre.": {
   "at": [
-   "src/engine/aiplus.js:109"
+   "src/engine/aiplus.js:107"
   ]
  },
  "{0} déclare la guerre à {1}, qui écrase la partie.": {
   "at": [
-   "src/engine/aiplus.js:110"
+   "src/engine/aiplus.js:108"
   ],
   "args": [
    "U.cap(Players.nameFor(game, v, a.id))",
@@ -16559,7 +16559,7 @@
  },
  "{0} vous propose une alliance contre {1}, qui écrase la partie.": {
   "at": [
-   "src/engine/aiplus.js:121"
+   "src/engine/aiplus.js:119"
   ],
   "args": [
    "a.name",

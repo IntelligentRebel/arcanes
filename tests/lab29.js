@@ -82,15 +82,22 @@ const Lab = {
       return cp.call(E.AI, game, c);
     };
     const tt = E.AI.takeTurn; E.AI.takeTurn = async function (game, pl) { Lab.game = game; if (pl.alive && Lab.rules.promo) Lab.promote(E, game, pl); if (pl.alive && Lab.rules.cap) Lab.trim(E, game, pl); return tt.call(E.AI, game, pl); };
+    // (banc 31) les sorts inédits vraiment lancés (hors batailles simulées) : ceux du sorcier observé, ceux des autres ; les cités prises entre sorciers
+    const SP = E.Spells || (typeof Spells !== 'undefined' ? Spells : null), CS = E.CombatSpells || (typeof CombatSpells !== 'undefined' ? CombatSpells : null);
+    const novel = id => !!(E.DATA.spells[id] && E.DATA.spells[id].novel && !E.DATA.spells[id].legend), note = (id, pid) => { Lab.stats[pid === 0 ? 'inObs' : 'inRiv']++; Lab.stats.by[id] = (Lab.stats.by[id] || 0) + 1; };
+    if (SP) { const ap = SP.apply; SP.apply = function (game, pl, id) { const r = ap.apply(SP, arguments); if (novel(id) && !(r && r.ok === false)) note(id, pl.id); return r; }; }
+    if (CS) { const cc = CS.cast; CS.cast = function (bt, side, id) { const pl = novel(id) && !bt.sim ? bt.player(side) : null, r = cc.apply(CS, arguments); if (pl && r !== false) note(id, pl.id); return r; }; }
+    const cap = E.Game.captureCity; E.Game.captureCity = async function (game, city, pid) { if (city && city.owner >= 0 && pid >= 0 && city.owner !== pid) Lab.stats.prises++; return cap.apply(E.Game, arguments); };
     // les batailles entre sorciers : combien, et combien de troupes y prennent part
     const at = E.Game.attack; E.Game.attack = async function (game, ids) { const a = (ids || []).length, t = Date.now(); Lab.stats.fights++; Lab.stats.men += a; return at.apply(E.Game, arguments); };
   },
-  start(E, job) { Lab.rules = job.rules || {}; Lab.noMil = false; Lab._el = null; Lab.stats = { promos: 0, promos0: 0, sacked: 0, fights: 0, men: 0, lead: 0 }; Lab.leader = null; if (job.rules || (job.exp && job.exp.arms) || job.lab) Lab.install(E); },
+  start(E, job) { Lab.rules = job.rules || {}; Lab.noMil = false; Lab._el = null; Lab.stats = { promos: 0, promos0: 0, sacked: 0, fights: 0, men: 0, lead: 0, inObs: 0, inRiv: 0, prises: 0, by: {} }; Lab.leader = null; if (job.rules || (job.exp && job.exp.arms) || job.lab) Lab.install(E); },
   // l'état des troupes de tous les sorciers en vie : effectif par sorcier, part des troupes de base, d'élite et des invocations
   census(E, game) {
     Lab.game = game; const al = game.players.filter(p => p.alive), us = Object.values(game.units).filter(u => u.owner >= 0 && !u.hero), so = us.filter(u => Lab.soldier(E, u)), el = so.filter(u => Lab.isElite(E, u)), vet = so.filter(u => u.xp >= 60);
     const pc = f => { const a = so.filter(f); return a.length ? +(100 * a.filter(u => Lab.isElite(E, u)).length / a.length).toFixed(1) : null; };
-    return { eliteObs: pc(u => u.owner === 0), eliteRiv: pc(u => u.owner > 0), par: +(us.length / Math.max(1, al.length)).toFixed(1), troupes: +(so.length / Math.max(1, al.length)).toFixed(1), elite: so.length ? +(100 * el.length / so.length).toFixed(1) : 0, veterans: so.length ? +(100 * vet.length / so.length).toFixed(1) : 0,
+    let pairs = 0, war = 0, pact = 0; for (const p of al) for (const q of al) if (q.id > p.id) { const st = p.diplo[q.id] || 'none'; pairs++; if (st === 'war') war++; else if (st !== 'none') pact++; }
+    return { guerres: pairs ? Math.round(100 * war / pairs) : null, pactes: pairs ? Math.round(100 * pact / pairs) : null, eliteObs: pc(u => u.owner === 0), eliteRiv: pc(u => u.owner > 0), par: +(us.length / Math.max(1, al.length)).toFixed(1), troupes: +(so.length / Math.max(1, al.length)).toFixed(1), elite: so.length ? +(100 * el.length / so.length).toFixed(1) : 0, veterans: so.length ? +(100 * vet.length / so.length).toFixed(1) : 0,
       invoc: us.length ? +(100 * us.filter(u => u.summoned).length / us.length).toFixed(1) : 0, vivants: al.length };
   },
 };

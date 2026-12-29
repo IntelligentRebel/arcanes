@@ -2708,7 +2708,6 @@ const CombatAI = {
     const hd = Math.max(1, bt.hp(d)), ha = Math.max(1, bt.hp(a));
     // la riposte : réduite (ou nulle) quand l'attaquant frappe le premier et entame (ou tue) sa cible avant qu'elle réplique
     const dealt = CombatAI.expMelee(bt, a, d, false); let back = CombatAI.expMelee(bt, d, a, true);
-    if (CombatAI.tf(bt, a.side, 'firststrike') && bt.stats(a).ab.firstStrike && !bt.stats(d).ab.negateFirstStrike) { const hd = Math.max(1, bt.hp(d)); back = dealt >= hd * 0.9 ? 0 : back * Math.max(0, 1 - dealt / hd); }
     const sd = Units.strength(bt.game, d.u), sa = Units.strength(bt.game, a.u);
     const kill = dealt >= hd * 0.9;
     return sd * Math.min(1, dealt / hd) + (kill ? 0.3 * sd : 0) - sa * Math.min(1, (kill ? back * 0.5 : back) / ha) * 0.8 + (d.u.hero ? 15 : 0);
@@ -2843,12 +2842,8 @@ const CombatAI = {
       if (r != null) return r;
     }
     // tir
-    // (« vainstrike », mesuré au banc : on ne tire pas sur qui ne craint rien de ce tir, et sans cible qui vaille on va au contact)
-    const vain = CombatAI.tf(bt, b.side, 'vainstrike');
-    let noUse = false;
     if (s.ranged > 0 && s.rangedType && !bt.enemyAdjacent(b)) {
       let targets = foes.filter(f => bt.canShoot(b, f));
-      if (vain && targets.length) { const useful = targets.filter(f => CombatAI.expRanged(bt, b, f) > 0.05); noUse = !useful.length; targets = useful; }
       if (targets.length) {
         const smart = CombatAI.tf(bt, b.side, 'aim');
         const t = U.max(targets, f => smart
@@ -2927,7 +2922,7 @@ const CombatAI = {
       if (n) { bt.moveUnit(b, n.c, n.r, rch); return false; }
     }
     // tireurs : garder la distance (sauf quand aucun tir ne servirait à rien : on va au contact)
-    if (s.ranged > 0 && (b.ammo > 0 || b.casterMana >= 3) && !noUse) { b.moves = 0; return false; }
+    if (s.ranged > 0 && (b.ammo > 0 || b.casterMana >= 3)) { b.moves = 0; return false; }
     // approche (distance de marche : l'eau profonde se contourne par les gués)
     const reach = bt.reachable(b);
     const foeShoots = foes.some(f => bt.stats(f).ranged > 0);
@@ -2996,7 +2991,7 @@ const CombatAI = {
     return false;
   },
   civilian(b) { const ab = (DATA.units[b.u.type] || {}).abilities || {}; return !b.u.hero && !Units.isFantastic(b.u) && !!(ab.construction || ab.createOutpost || ab.scout); },
-  civilOn(bt, side) { const sp = bt.player && bt.player(side); return !!(sp && sp.human) || CombatAI.tf(bt, side, 'civilians'); },
+  civilOn(bt, side) { const sp = bt.player && bt.player(side); return !!(sp && sp.human); },
   // la case la plus éloignée des ennemis qui frappent (au contact ou de loin), à l'abri des flammes ; la garnison d'une cité murée reste dedans
   keepClear(bt, b, foes) {
     const s = bt.stats(b), danger = foes.filter(f => bt.stats(f).melee > 0 || bt.stats(f).ranged > 0 || bt.stats(f).breath);
@@ -3121,9 +3116,8 @@ const CombatAI = {
     return false;
   },
   // ce qu'un enchantement apporterait à cette unité contre ces ennemis (0 : rien d'utile ici)
-  buffValue(bt, t, sp, foes, s2) {
+  buffValue(bt, t, sp, foes) {
     const p = sp.params || {}, s = bt.stats(t);
-    if (s2 && [].concat(p.ability || []).includes('illusionsImmunity')) return foes.some(f => f.invisible || bt.isInvisible(f)) ? 3 + Units.strength(bt.game, t.u) / 200 : 0;   // Vision vraie : seulement contre des invisibles
     const realms = new Set(foes.map(f => Units.realmOf(f.u)).filter(Boolean));
     if (p.vs && !p.vs.some(r => realms.has(r))) return 0;
     if (p.immuneRealms) return p.immuneRealms.some(r => realms.has(r)) ? 4 : 0;
@@ -3142,7 +3136,6 @@ const CombatAI = {
     const foes = bt.alive(1 - side), friends = bt.alive(side), towers = bt.enemyTowers(side);
     if (!foes.length && !towers.length) return;
     const foePow = U.sum(foes, f => Units.strength(bt.game, f.u)), myPow = U.sum(friends, f => Units.strength(bt.game, f.u));
-    const S2 = CombatAI.tf(bt, side, 'cspells2');   // en essai : chances de réussite, morts relevés, dissipations, sorts spéciaux
     // le va-tout : sa capitale assiégée, le sorcier jette tout dans la bataille (la perdre, c'est l'exil, et des tours de mana pour revenir)
     const allIn = side === DEF_SIDE && !!bt.city && bt.city.owner === pl.id && pl.fortress === bt.city.id && CombatAI.tf(bt, side, 'allin');
     let best = null, bestScore = 0;
@@ -3151,7 +3144,7 @@ const CombatAI = {
     for (const o of opts) {
       const sp = DATA.spells[o.id]; const tt = CombatSpells.targetType(o.id);
       let score = 0, target = null;
-      if (!allIn && o.cost > pl.mana * 0.6 && o.cost > 30) continue;
+      if (!allIn && o.cost > pl.mana * 0.6 && o.cost > 30 && !(sp.novel && typeof AI !== 'undefined' && AI.opt(pl, 'grimoire'))) continue;
       if (CombatAI.pointless(bt, side, o.id)) continue;
       // (0.31.71) sorts venus de Heroes : leur propre plan (désactivable au banc : no_homm)
       if (sp.homm || sp.novel) {
@@ -3164,11 +3157,6 @@ const CombatAI = {
           // dès Normale : la cible où le sort fait le plus de mal (l'achever vaut davantage), et le mana ajouté qui le rentabilise
           const plan = CombatAI.damagePlan(bt, side, o.id, CombatSpells.validTargets(bt, side, o.id).filter(f => f.u), allIn);
           if (plan) { target = plan.t; score = plan.score; extraOf[o.id] = plan.x; }
-        } else if (tt === 'enemyUnit' && S2) {
-          // la valeur de la cible pondérée par la chance que le sort prenne (un Vertige sur un Djinn ne passe jamais)
-          const ch = f => { const od = CombatSpells.odds(bt, side, o.id, f); return od ? od.chance : 1; };
-          const t = U.max(CombatSpells.validTargets(bt, side, o.id).filter(f => f.u && ch(f) > 0.05), f => CombatAI.value(bt, f) * ch(f));
-          if (t) { target = t; score = (Units.strength(bt.game, t.u) / 10 + (sp.kind === 'damage' ? 5 : 3)) * ch(t); }
         } else if (tt === 'enemyUnit') {
           const t = U.max(CombatSpells.validTargets(bt, side, o.id).filter(f => f.u), f => CombatAI.value(bt, f));
           if (t) { target = t; score = Units.strength(bt.game, t.u) / 10 + (sp.kind === 'damage' ? 5 : 3); }
@@ -3178,27 +3166,8 @@ const CombatAI = {
       else if (sp.kind === 'heal') { const t = U.max(friends.filter(f => f.u.dmg > 3 && CombatSpells.canAffect(bt, f, o.id)), f => f.u.dmg); if (t) { target = t; score = t.u.dmg; } }
       else if (sp.kind === 'unitEnchant' && tt === 'friendlyUnit') {
         // un renfort qui sert contre ces ennemis-là (Bénédiction sans créature de la mort ou du chaos en face : rien)
-        const t = U.max(friends.filter(f => CombatSpells.canAffect(bt, f, o.id) && CombatAI.buffValue(bt, f, sp, foes, S2) > 0), f => Units.strength(bt.game, f.u));
+        const t = U.max(friends.filter(f => CombatSpells.canAffect(bt, f, o.id) && CombatAI.buffValue(bt, f, sp, foes) > 0), f => Units.strength(bt.game, f.u));
         if (t) { target = t; score = Units.strength(bt.game, t.u) / 25; }
-      }
-      if (S2 && !score) {
-        const vt = () => CombatSpells.validTargets(bt, side, o.id).filter(f => f.u);
-        if (tt === 'deadUnit') { const t = U.max(CombatSpells.validTargets(bt, side, o.id), f => Units.strength(bt.game, f.u)); if (t) { target = t; score = Units.strength(bt.game, t.u) / 12 + 4; } }
-        else if (o.id === 'warp_wood') { const v = f => { const s = bt.stats(f); return s.ranged * bt.figures(f) * Math.min(f.ammo || 0, 4); }; const t = U.max(vt(), v); if (t && v(t) > 0) { target = t; score = v(t) / 6; } }
-        else if (o.id === 'cracks_call') { const t = U.max(vt(), f => Units.strength(bt.game, f.u)); if (t) { target = t; score = Units.strength(bt.game, t.u) / 40 + 1; } }
-        else if (o.id === 'call_chaos') score = foes.length * 1.8;
-        else if (o.id === 'dispel_magic' || o.id === 'dispel_magic_true') {
-          const str = ((sp.combatCost || sp.cost || 10)) * (o.id === 'dispel_magic_true' ? 3 : 1), pr = c => str / (str + c);
-          const v = f => f.side !== side ? U.sum(f.u.ench.concat(f.tempEnch), e => { const c = (DATA.spells[e] || {}).cost0 || (DATA.spells[e] || {}).cost || 20; return c / 12 * pr(c); }) + (f.u.combatOnly && f.u.summoned && Units.isFantastic(f.u) ? Units.strength(bt.game, f.u) / 10 * pr(DATA.units[f.u.type].castCost || 50) : 0)
-            : (f.curses.length * 3 + (f.asleep || f.confused ? 5 : 0) + (f.web > 0 ? 3 : 0) + (f.possessed && f.origSide === side ? Units.strength(bt.game, f.u) / 10 : 0)) * pr(20);
-          const t = U.max(CombatSpells.validTargets(bt, side, o.id), v); if (t && v(t) > 0) { target = t; score = v(t); }
-        }
-        else if (o.id === 'disenchant_area' || o.id === 'disenchant_true') {
-          const str = (o.id === 'disenchant_true' ? 150 : 50), pr = c => str / (str + c);
-          score = U.sum(foes, f => U.sum(f.u.ench.concat(f.tempEnch), e => { const c = (DATA.spells[e] || {}).cost0 || (DATA.spells[e] || {}).cost || 20; return c / 12 * pr(c); })) + U.sum(friends, f => (f.curses.length * 3 + (f.asleep || f.confused ? 5 : 0)) * pr(20));
-        }
-        else if (o.id === 'wall_of_fire' && !CombatSpells.uselessWhy(bt, side, o.id)) score = foes.filter(f => !bt.stats(f).flying && bt.stats(f).melee > 0).length * 1.3;
-        else if (o.id === 'wall_of_darkness' && !CombatSpells.uselessWhy(bt, side, o.id)) score = foes.filter(f => bt.stats(f).ranged > 0).length * 1.6;
       }
       if (sp.params && sp.params.siege) {
         if (!CombatSpells.siegeUseful(bt, side, o.id)) continue;
